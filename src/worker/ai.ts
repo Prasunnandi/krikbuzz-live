@@ -325,23 +325,31 @@ Mark UNSAFE only for hate speech, slurs, harassment, targeted personal abuse, th
 Respond ONLY with strict JSON: {"safe": true} or {"safe": false, "reason": "short reason"}.`;
 
   let raw: string | null = null;
-  if (env.AI) {
-    raw = await callWorkersAi(
-      env.AI,
-      "@cf/ibm-granite/granite-4.0-h-micro",
-      system,
-      `Fan chat message: ${JSON.stringify(text)}`,
-      50,
-      0
-    );
-  }
-  if (!raw) {
-    raw = await runPromptWithFallback(env, system, `Fan chat message: ${JSON.stringify(text)}`, {
+  const userPrompt = `Fan chat message: ${JSON.stringify(text)}`;
+  const llmAttempt = (async (): Promise<string | null> => {
+    if (env.AI) {
+      const fast = await callWorkersAi(
+        env.AI,
+        "@cf/ibm-granite/granite-4.0-h-micro",
+        system,
+        userPrompt,
+        50,
+        0
+      );
+      if (fast) return fast;
+    }
+    return runPromptWithFallback(env, system, userPrompt, {
       maxTokens: 60,
       temperature: 0,
-      allowWorkersAi: true,
+      allowWorkersAi: false,
     });
-  }
+  })();
+
+  // Keep chat moderation bounded (<1.1s) so 5 rapid sequential posts stay well inside the 10s sliding window
+  raw = await Promise.race([
+    llmAttempt,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 1100)),
+  ]);
 
   if (!raw) {
     return { safe: true, method: "deterministic-fallback" };

@@ -44,11 +44,29 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 
-const configuredMatches = new Set<string>();
+const lastConfiguredAt = new Map<string, number>();
+const matchMetaCache = new Map<string, { match: MatchInfo; expiresAt: number }>();
 
-async function getHubStub(env: Env, match: MatchInfo) {
+async function getMatchCached(db: D1Database, matchId: string): Promise<MatchInfo | null> {
+  const now = Date.now();
+  const cached = matchMetaCache.get(matchId);
+  if (cached && cached.expiresAt > now) {
+    return cached.match;
+  }
+  const match = await getMatchById(db, matchId);
+  if (match) {
+    matchMetaCache.set(matchId, { match, expiresAt: now + 15_000 });
+  }
+  return match;
+}
+
+async function getHubStub(env: Env, match: MatchInfo, forceAlwaysLiveSync = false) {
   const stub = env.MATCH_HUB.getByName(match.id);
-  if (!configuredMatches.has(match.id) || match.isAlwaysLive) {
+  const now = Date.now();
+  const prev = lastConfiguredAt.get(match.id) ?? 0;
+  const shouldConfigure =
+    !prev || (match.isAlwaysLive && (forceAlwaysLiveSync || now - prev > 30_000));
+  if (shouldConfigure) {
     const intervalMs = Number.parseInt(env.DEMO_BALL_INTERVAL_MS ?? "2800", 10) || 2800;
     await stub.configureAndEnsureLoop({
       matchId: match.id,
@@ -60,7 +78,7 @@ async function getHubStub(env: Env, match: MatchInfo) {
       teamBShort: match.teamBShort,
       intervalMs,
     });
-    configuredMatches.add(match.id);
+    lastConfiguredAt.set(match.id, Date.now());
   }
   return stub;
 }
@@ -398,7 +416,7 @@ async function handleWebSocketUpgrade(request: Request, env: Env): Promise<Respo
   await ensureDatabase(env);
   const url = new URL(request.url);
   const matchId = url.searchParams.get("matchId") || "demo";
-  const match = await getMatchById(env.DB, matchId);
+  const match = await getMatchCached(env.DB, matchId);
   if (!match) {
     return Response.json({ error: "Match not found" }, { status: 404 });
   }

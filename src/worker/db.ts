@@ -2,7 +2,7 @@ import type { MatchInfo, PublicUser, UserRole } from "../shared/types.ts";
 import { hashPassword } from "./auth.ts";
 import type { Env } from "./env.ts";
 
-let initPromise: Promise<string> | null = null;
+let schemaVerified = false;
 let cachedJwtSecret: string | null = null;
 
 function randomSecretHex(bytes = 32): string {
@@ -12,14 +12,39 @@ function randomSecretHex(bytes = 32): string {
 
 /**
  * Ensures D1 tables, seed matches, seed demo accounts, and JWT signing secret
- * exist before handling requests. Safe under concurrent requests.
+ * exist before handling requests. Never shares pending Promises across requests
+ * so Cloudflare's handle_cross_request_promise_resolution flag never rejects.
  */
 export async function ensureDatabase(env: Env): Promise<string> {
-  if (cachedJwtSecret) return cachedJwtSecret;
-  if (!initPromise) {
-    initPromise = (async () => {
-      const db = env.DB;
-      await db.batch([
+  if (cachedJwtSecret && schemaVerified) return cachedJwtSecret;
+
+  const db = env.DB;
+
+  // Fast path for warm D1 databases on new isolates: 1-2 reads within this request's I/O context
+  try {
+    if (env.JWT_SECRET && env.JWT_SECRET.trim().length >= 16) {
+      const existing = await db.prepare("SELECT id FROM matches LIMIT 1").first<{ id: string }>();
+      if (existing?.id) {
+        schemaVerified = true;
+        cachedJwtSecret = env.JWT_SECRET.trim();
+        return cachedJwtSecret;
+      }
+    } else {
+      const [secretRow, matchRow] = await Promise.all([
+        db.prepare("SELECT value FROM app_config WHERE key = 'jwt_secret'").first<{ value: string }>(),
+        db.prepare("SELECT id FROM matches LIMIT 1").first<{ id: string }>(),
+      ]);
+      if (secretRow?.value && matchRow?.id) {
+        schemaVerified = true;
+        cachedJwtSecret = secretRow.value;
+        return cachedJwtSecret;
+      }
+    }
+  } catch {
+    // Tables not initialized yet; fall through to idempotent bootstrap below
+  }
+
+  await db.batch([
         db.prepare(`
           CREATE TABLE IF NOT EXISTS users (
             id TEXT PRIMARY KEY,
@@ -189,6 +214,7 @@ export async function ensureDatabase(env: Env): Promise<string> {
 
       // Resolve persistent JWT secret across isolates
       if (env.JWT_SECRET && env.JWT_SECRET.trim().length >= 16) {
+        schemaVerified = true;
         cachedJwtSecret = env.JWT_SECRET.trim();
         return cachedJwtSecret;
       }
@@ -197,6 +223,7 @@ export async function ensureDatabase(env: Env): Promise<string> {
         .prepare("SELECT value FROM app_config WHERE key = 'jwt_secret'")
         .first<{ value: string }>();
       if (row?.value) {
+        schemaVerified = true;
         cachedJwtSecret = row.value;
         return cachedJwtSecret;
       }
@@ -209,14 +236,9 @@ export async function ensureDatabase(env: Env): Promise<string> {
       const confirmed = await db
         .prepare("SELECT value FROM app_config WHERE key = 'jwt_secret'")
         .first<{ value: string }>();
+      schemaVerified = true;
       cachedJwtSecret = confirmed?.value ?? generated;
       return cachedJwtSecret;
-    })().catch((err) => {
-      initPromise = null;
-      throw err;
-    });
-  }
-  return initPromise;
 }
 
 export interface DbUserRow {
