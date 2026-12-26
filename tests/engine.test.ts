@@ -30,6 +30,8 @@ import type { BallEvent } from "../src/shared/types.ts";
 import {
   buildInitialSeedChat,
   buildLiveStadiumChatMessage,
+  INITIAL_LEADERBOARD_SEED,
+  pickCrowdOverPredictions,
 } from "../src/shared/stadium-chat.ts";
 import {
   base64UrlDecode,
@@ -470,6 +472,23 @@ describe("Ask AI Specific Queries (Last Wicket, Current Match) & Hinglish Chat",
       expect(cm.text).not.toBe(prevText);
       expect(moderateChatDeterministic(cm.text).safe).toBe(true);
       prevText = cm.text;
+    }
+  });
+
+  it("provides valid sample leaderboard seeds and deterministic over picks", () => {
+    expect(INITIAL_LEADERBOARD_SEED.length).toBeGreaterThanOrEqual(10);
+    const ids = new Set(INITIAL_LEADERBOARD_SEED.map((e) => e.userId));
+    expect(ids.size).toBe(INITIAL_LEADERBOARD_SEED.length);
+    for (const e of INITIAL_LEADERBOARD_SEED) {
+      expect(e.userId.startsWith("sim_pred_")).toBe(true);
+      expect(e.points).toBeGreaterThan(0);
+    }
+
+    const picks = pickCrowdOverPredictions(5, 1, 3);
+    expect(picks.length).toBe(5);
+    expect(new Set(picks.map((p) => p.userId)).size).toBe(5);
+    for (const p of picks) {
+      expect(["0-5", "6-10", "11+"]).toContain(p.bucket);
     }
   });
 });

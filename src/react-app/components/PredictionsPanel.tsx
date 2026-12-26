@@ -286,14 +286,20 @@ export function PredictionsPanel({
 
       {/* Live Leaderboard */}
       <div className="surface-elevated rounded-xl p-3.5">
-        <div className="mb-2.5 flex items-center justify-between">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-bold">
             <Trophy className="h-4 w-4 text-amber-400" />
             <span>Live Prediction Leaderboard</span>
           </div>
-          <span className="text-[11px] text-muted-token tabular-nums">
-            {leaderboard.length} ranked
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Live / over
+            </span>
+            <span className="text-[11px] text-muted-token tabular-nums">
+              {leaderboard.length} ranked
+            </span>
+          </div>
         </div>
 
         {leaderboard.length === 0 ? (
@@ -302,39 +308,59 @@ export function PredictionsPanel({
             No settled predictions yet. Predict the next over to claim #1!
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-h-[340px] overflow-x-auto overflow-y-auto overscroll-contain pr-0.5">
             <table className="w-full text-left text-xs tabular-nums">
-              <thead className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-muted-token">
+              <thead className="sticky top-0 z-10 border-b border-slate-800 bg-[var(--surface-elevated,rgba(15,23,42,0.96))] text-[10px] uppercase tracking-wider text-muted-token">
                 <tr>
                   <th className="py-1.5 pr-2">#</th>
                   <th className="py-1.5 pr-2">Fan</th>
+                  <th className="hidden py-1.5 px-2 text-right sm:table-cell">Picks</th>
                   <th className="py-1.5 px-2 text-right">Exact</th>
                   <th className="py-1.5 px-2 text-right">Near</th>
                   <th className="py-1.5 pl-2 text-right">Pts</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/50">
-                {leaderboard.map((entry) => (
-                  <tr
-                    key={entry.userId}
-                    className={entry.userId === user?.id ? "bg-emerald-500/10" : ""}
-                  >
-                    <td className="py-2 pr-2 font-bold text-amber-400">{entry.rank}</td>
-                    <td className="py-2 pr-2 font-medium">
-                      {entry.name}
-                      {entry.userId === user?.id && (
-                        <span className="ml-1.5 rounded bg-emerald-500/20 px-1 py-0.5 text-[10px] text-emerald-300">
-                          You
+                {leaderboard.map((entry) => {
+                  const rankBadge =
+                    entry.rank === 1
+                      ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                      : entry.rank === 2
+                        ? "bg-slate-400/20 text-slate-200 border-slate-400/40"
+                        : entry.rank === 3
+                          ? "bg-orange-500/20 text-orange-300 border-orange-500/40"
+                          : "border-transparent text-muted-token";
+                  return (
+                    <tr
+                      key={entry.userId}
+                      className={entry.userId === user?.id ? "bg-emerald-500/10" : ""}
+                    >
+                      <td className="py-2 pr-2">
+                        <span
+                          className={`inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded border px-1 text-[11px] font-bold ${rankBadge}`}
+                        >
+                          {entry.rank}
                         </span>
-                      )}
-                    </td>
-                    <td className="py-2 px-2 text-right text-muted-token">{entry.exactHits}</td>
-                    <td className="py-2 px-2 text-right text-muted-token">{entry.nearHits}</td>
-                    <td className="py-2 pl-2 text-right font-black text-emerald-400">
-                      {entry.points}
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="py-2 pr-2 font-medium">
+                        {entry.name}
+                        {entry.userId === user?.id && (
+                          <span className="ml-1.5 rounded bg-emerald-500/20 px-1 py-0.5 text-[10px] text-emerald-300">
+                            You
+                          </span>
+                        )}
+                      </td>
+                      <td className="hidden py-2 px-2 text-right text-muted-token sm:table-cell">
+                        {entry.totalPredictions}
+                      </td>
+                      <td className="py-2 px-2 text-right text-muted-token">{entry.exactHits}</td>
+                      <td className="py-2 px-2 text-right text-muted-token">{entry.nearHits}</td>
+                      <td className="py-2 pl-2 text-right font-black text-emerald-400">
+                        {entry.points}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

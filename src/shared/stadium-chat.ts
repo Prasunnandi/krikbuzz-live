@@ -1,4 +1,4 @@
-import type { BallEvent, ChatMessage, MatchScorecard } from "./types.ts";
+import type { BallEvent, ChatMessage, MatchScorecard, PredictionBucket } from "./types.ts";
 
 interface CrowdPersona {
   userId: string;
@@ -201,4 +201,62 @@ export function buildLiveStadiumChatMessage(
     text,
     createdAt: new Date().toISOString(),
   };
+}
+
+export interface LeaderboardSeedEntry {
+  userId: string;
+  userName: string;
+  points: number;
+  exactHits: number;
+  nearHits: number;
+  totalPredictions: number;
+}
+
+export const INITIAL_LEADERBOARD_SEED: LeaderboardSeedEntry[] = [
+  { userId: "sim_pred_01", userName: "CricketOracle_45", points: 56, exactHits: 4, nearHits: 4, totalPredictions: 10 },
+  { userId: "sim_pred_02", userName: "ChahalTV_Analyst", points: 49, exactHits: 3, nearHits: 5, totalPredictions: 9 },
+  { userId: "sim_pred_03", userName: "YorkerPandit", points: 43, exactHits: 3, nearHits: 3, totalPredictions: 8 },
+  { userId: "sim_pred_04", userName: "NammaStatsGuru", points: 39, exactHits: 2, nearHits: 5, totalPredictions: 9 },
+  { userId: "sim_pred_05", userName: "SuperOverKing", points: 36, exactHits: 3, nearHits: 2, totalPredictions: 7 },
+  { userId: "sim_pred_06", userName: "BoundaryHunter", points: 33, exactHits: 2, nearHits: 4, totalPredictions: 8 },
+  { userId: "sim_pred_07", userName: "PowerplayPro", points: 29, exactHits: 2, nearHits: 3, totalPredictions: 8 },
+  { userId: "sim_pred_08", userName: "HitmanMetrics", points: 26, exactHits: 2, nearHits: 2, totalPredictions: 7 },
+  { userId: "sim_pred_09", userName: "DesiDuckworth", points: 23, exactHits: 1, nearHits: 4, totalPredictions: 7 },
+  { userId: "sim_pred_10", userName: "GullySkipper_XI", points: 20, exactHits: 1, nearHits: 3, totalPredictions: 6 },
+  { userId: "sim_pred_11", userName: "ChepaukPitchBot", points: 16, exactHits: 1, nearHits: 2, totalPredictions: 6 },
+  { userId: "sim_pred_12", userName: "DeathOverDada", points: 13, exactHits: 1, nearHits: 1, totalPredictions: 5 },
+];
+
+const CROWD_BUCKET_POOL: PredictionBucket[] = [
+  "6-10",
+  "6-10",
+  "11+",
+  "6-10",
+  "0-5",
+  "11+",
+  "6-10",
+  "0-5",
+];
+
+export function pickCrowdOverPredictions(
+  matchCycle: number,
+  innings: number,
+  over: number
+): Array<{ userId: string; userName: string; bucket: PredictionBucket }> {
+  const picks: Array<{ userId: string; userName: string; bucket: PredictionBucket }> = [];
+  const start = seededIndex(matchCycle * 19 + innings * 7 + over, 41, INITIAL_LEADERBOARD_SEED.length);
+  for (let i = 0; i < 5; i++) {
+    const player = INITIAL_LEADERBOARD_SEED[(start + i * 2) % INITIAL_LEADERBOARD_SEED.length];
+    const bucketIdx = seededIndex(
+      matchCycle * 29 + innings * 13 + over * 11 + i,
+      67,
+      CROWD_BUCKET_POOL.length
+    );
+    picks.push({
+      userId: player.userId,
+      userName: player.userName,
+      bucket: CROWD_BUCKET_POOL[bucketIdx],
+    });
+  }
+  return picks;
 }

@@ -17,6 +17,8 @@ import {
 import {
   buildInitialSeedChat,
   buildLiveStadiumChatMessage,
+  INITIAL_LEADERBOARD_SEED,
+  pickCrowdOverPredictions,
 } from "../shared/stadium-chat.ts";
 import type {
   BallEvent,
@@ -458,6 +460,66 @@ export class MatchHub extends DurableObject<Env> {
       }
     }
     this.ensureCrowdChatSeeded();
+    this.ensureLeaderboardSeeded();
+  }
+
+  private ensureLeaderboardSeeded(): void {
+    const row = this.sql
+      .exec<{ c: number }>("SELECT COUNT(*) AS c FROM leaderboard_scores WHERE user_id LIKE 'sim_pred_%'")
+      .toArray();
+    if ((row[0]?.c ?? 0) >= 8) return;
+
+    const now = new Date().toISOString();
+    for (const entry of INITIAL_LEADERBOARD_SEED) {
+      this.sql.exec(
+        `INSERT OR IGNORE INTO leaderboard_scores
+         (user_id, user_name, points, exact_hits, near_hits, total_predictions, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        entry.userId,
+        entry.userName,
+        entry.points,
+        entry.exactHits,
+        entry.nearHits,
+        entry.totalPredictions,
+        now
+      );
+    }
+  }
+
+  private seedCrowdPredictionsForOpenOver(scorecard: MatchScorecard): void {
+    if (scorecard.isMatchCompleted) return;
+    this.ensureLeaderboardSeeded();
+
+    let targetInnings = scorecard.currentInnings;
+    let targetOver = scorecard.nextPredictableOver;
+    if (
+      scorecard.overStarted &&
+      scorecard.currentOver >= scorecard.oversLimit &&
+      scorecard.currentInnings === 1
+    ) {
+      targetInnings = 2;
+      targetOver = 1;
+    }
+    if (targetOver > scorecard.oversLimit) return;
+    if (isOverLockedForPrediction(scorecard, targetInnings, targetOver).locked) return;
+
+    const picks = pickCrowdOverPredictions(this.matchCycle, targetInnings, targetOver);
+    const now = new Date().toISOString();
+    for (const pick of picks) {
+      const predId = `pred_crowd_${this.matchCycle}_${targetInnings}_${targetOver}_${pick.userId}`;
+      this.sql.exec(
+        `INSERT OR IGNORE INTO predictions (id, match_cycle, user_id, user_name, innings, over_num, bucket, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        predId,
+        this.matchCycle,
+        pick.userId,
+        pick.userName,
+        targetInnings,
+        targetOver,
+        pick.bucket,
+        now
+      );
+    }
   }
 
   private ensureCrowdChatSeeded(): void {
@@ -610,6 +672,10 @@ export class MatchHub extends DurableObject<Env> {
     this.setMeta("team_b", this.teamB);
     this.setMeta("team_a_short", this.teamAShort);
     this.setMeta("team_b_short", this.teamBShort);
+    this.sql.exec(
+      "DELETE FROM predictions WHERE user_id LIKE 'sim_pred_%' AND match_cycle < ?",
+      this.matchCycle - 2
+    );
 
     this.broadcast({
       type: "match_reset",
@@ -837,6 +903,9 @@ export class MatchHub extends DurableObject<Env> {
     if (!override || ball.isWicket || ball.runsOffBat >= 4 || ball.seq % 2 === 0) {
       this.emitCrowdReactionForBall(ball, updatedScorecard);
     }
+    if (!override) {
+      this.seedCrowdPredictionsForOpenOver(updatedScorecard);
+    }
     if (this.hasActiveViewers()) {
       this.ctx.waitUntil(this.enrichBallCommentaryAsync(ball));
     }
@@ -845,9 +914,10 @@ export class MatchHub extends DurableObject<Env> {
   }
 
   private readLeaderboard(): LeaderboardEntry[] {
+    this.ensureLeaderboardSeeded();
     const rows = this.sql
       .exec<SqlLeaderboardRow>(
-        "SELECT user_id, user_name, points, exact_hits, near_hits, total_predictions FROM leaderboard_scores ORDER BY points DESC, exact_hits DESC, total_predictions ASC, user_name ASC LIMIT 50"
+        "SELECT user_id, user_name, points, exact_hits, near_hits, total_predictions FROM leaderboard_scores ORDER BY points DESC, exact_hits DESC, total_predictions ASC, user_name ASC LIMIT 100"
       )
       .toArray();
     return rows.map((r, idx) => ({
