@@ -110,21 +110,23 @@ export function LandingPage({
 
         {/* Landing Navigation */}
         <header className="header-glass sticky top-0 z-40 border-b backdrop-blur-md">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-2.5">
-              <BrandLogo size={38} animated />
-              <div className="leading-tight">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+              <BrandLogo size={36} animated />
+              <div className="min-w-0 leading-tight">
                 <div className="flex items-center gap-1.5 text-sm font-black tracking-tight sm:text-base">
-                  <span>Krikbuzz</span>
-                  <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                  <span className="truncate">Krikbuzz</span>
+                  <span className="shrink-0 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
                     Live
                   </span>
                 </div>
-                <p className="text-[11px] text-muted-token">Real-Time AI Match Centre</p>
+                <p className="hidden text-[11px] text-muted-token sm:block">
+                  Real-Time AI Match Centre
+                </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-emerald-400 sm:inline-flex">
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                 <span>{connectionState === "live" ? "WS LIVE" : "SYNCING"}</span>
@@ -164,10 +166,11 @@ export function LandingPage({
                 whileTap={{ scale: 0.97 }}
                 type="button"
                 onClick={() => onEnterMatch("demo", "live")}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-500 px-3 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 sm:px-3.5"
               >
-                <span>Open Match Centre</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <span className="sm:hidden">Match Centre</span>
+                <span className="hidden sm:inline">Open Match Centre</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </motion.button>
             </div>
           </div>
