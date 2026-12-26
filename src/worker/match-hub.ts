@@ -859,6 +859,7 @@ export class MatchHub extends DurableObject<Env> {
     }
 
     // 1. Sliding window rate limit: 5 messages per 10 seconds per user
+    // Reserve the slot synchronously BEFORE awaiting async AI moderation to prevent TOCTOU races.
     const now = Date.now();
     const recent = (this.chatRateWindow.get(user.id) ?? []).filter((ts) => now - ts < 10_000);
     if (recent.length >= 5) {
@@ -874,9 +875,17 @@ export class MatchHub extends DurableObject<Env> {
       };
     }
 
+    const reservationId = now + Math.random() * 0.001;
+    recent.push(reservationId);
+    this.chatRateWindow.set(user.id, recent);
+
     // 2. AI + Deterministic moderation (blocks abuse with HTTP 422)
     const mod = await moderateChatMessage(this.env, text);
     if (!mod.safe) {
+      const rolledBack = (this.chatRateWindow.get(user.id) ?? []).filter(
+        (ts) => ts !== reservationId
+      );
+      this.chatRateWindow.set(user.id, rolledBack);
       return {
         status: 422,
         body: {
@@ -885,9 +894,6 @@ export class MatchHub extends DurableObject<Env> {
         },
       };
     }
-
-    recent.push(now);
-    this.chatRateWindow.set(user.id, recent);
 
     const msg: ChatMessage = {
       id: `chat_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,

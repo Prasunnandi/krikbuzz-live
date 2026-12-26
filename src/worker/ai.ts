@@ -110,12 +110,21 @@ async function callWorkersAi(
       ],
       max_tokens: maxTokens,
       temperature,
-    })) as { response?: string; choices?: Array<{ message?: { content?: string } }> };
-    return (
-      out?.response?.trim() ??
-      out?.choices?.[0]?.message?.content?.trim() ??
-      null
-    );
+    })) as {
+      response?: unknown;
+      choices?: Array<{ message?: { content?: unknown } }>;
+    };
+    const choiceContent = out?.choices?.[0]?.message?.content;
+    if (typeof choiceContent === "string" && choiceContent.trim()) {
+      return choiceContent.trim();
+    }
+    if (typeof out?.response === "string" && out.response.trim()) {
+      return out.response.trim();
+    }
+    if (out?.response && typeof out.response === "object") {
+      return JSON.stringify(out.response);
+    }
+    return null;
   } catch {
     return null;
   }
