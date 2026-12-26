@@ -1,7 +1,9 @@
 import {
   Bell,
   BellOff,
+  CheckCircle2,
   Cpu,
+  Download,
   LogIn,
   LogOut,
   Moon,
@@ -33,6 +35,8 @@ interface HeaderBarProps {
   onToggleWicketAlerts: () => void;
   theme: "dark" | "light";
   onToggleTheme: () => void;
+  onInstallApp?: () => void;
+  isAppInstalled?: boolean;
   user: PublicUser | null;
   onOpenAuth: () => void;
   onLogout: () => void;
@@ -56,6 +60,8 @@ export function HeaderBar({
   onToggleWicketAlerts,
   theme,
   onToggleTheme,
+  onInstallApp,
+  isAppInstalled = false,
   user,
   onOpenAuth,
   onLogout,
@@ -87,7 +93,7 @@ export function HeaderBar({
     <header className="header-glass sticky top-0 z-40 border-b backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
         {/* Brand + Match Selector */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onGoHome}
@@ -131,7 +137,7 @@ export function HeaderBar({
         </div>
 
         {/* Status + Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onReconnect}
@@ -218,6 +224,23 @@ export function HeaderBar({
           >
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
+
+          {onInstallApp && (
+            <button
+              type="button"
+              onClick={onInstallApp}
+              aria-label={isAppInstalled ? "App installed" : "Download Krikbuzz Live App"}
+              title={isAppInstalled ? "Installed as App" : "Download / Install as App"}
+              className="surface-elevated inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-emerald-400 transition hover:border-emerald-500/40"
+            >
+              {isAppInstalled ? (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden xl:inline">{isAppInstalled ? "Installed" : "Get App"}</span>
+            </button>
+          )}
 
           {user ? (
             <div className="flex items-center gap-1.5">

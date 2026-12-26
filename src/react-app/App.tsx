@@ -17,12 +17,14 @@ import { AuthModal } from "./components/AuthModal.tsx";
 import { BallFeed } from "./components/BallFeed.tsx";
 import { FanChatPanel } from "./components/FanChatPanel.tsx";
 import { HeaderBar } from "./components/HeaderBar.tsx";
+import { InstallAppModal } from "./components/InstallAppModal.tsx";
 import { LandingPage } from "./components/LandingPage.tsx";
 import { PredictionsPanel } from "./components/PredictionsPanel.tsx";
 import { ScorecardPanel } from "./components/ScorecardPanel.tsx";
 import { ScoreboardHero } from "./components/ScoreboardHero.tsx";
 import { SystemInspectorModal } from "./components/SystemInspectorModal.tsx";
 import { useMatchSocket } from "./hooks/useMatchSocket.ts";
+import { usePwaInstall } from "./hooks/usePwaInstall.ts";
 import { api, loadStoredAuth, saveStoredAuth } from "./lib/api.ts";
 
 type MobileTab = "live" | "scorecard" | "predict" | "chat" | "ask";
@@ -51,6 +53,7 @@ export function App() {
   const [mobileTab, setMobileTab] = useState<MobileTab>("live");
   const [leftTab, setLeftTab] = useState<LeftDesktopTab>("live");
   const [rightTab, setRightTab] = useState<RightDesktopTab>("predict");
+  const pwaInstall = usePwaInstall();
 
   useEffect(() => {
     document.documentElement.classList.toggle("light", theme === "light");
@@ -212,28 +215,45 @@ export function App() {
     []
   );
 
+  const installModal = (
+    <InstallAppModal
+      open={pwaInstall.installModalOpen}
+      onClose={() => pwaInstall.setInstallModalOpen(false)}
+      isInstalled={pwaInstall.isInstalled}
+      isIos={pwaInstall.isIos}
+      canNativeInstall={pwaInstall.canNativeInstall}
+      statusNote={pwaInstall.installStatusNote}
+      onRetryNativePrompt={() => void pwaInstall.triggerInstall()}
+    />
+  );
+
   if (view === "landing") {
     return (
-      <AnimatePresence mode="wait">
-        <motion.div
-          key="landing"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25 }}
-        >
-          <LandingPage
-            matches={syncedMatches}
-            scorecard={scorecard}
-            balls={balls}
-            connectionState={connectionState}
-            lastSeq={lastSeq}
-            theme={theme}
-            onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-            onEnterMatch={handleEnterMatch}
-          />
-        </motion.div>
-      </AnimatePresence>
+      <>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key="landing"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            <LandingPage
+              matches={syncedMatches}
+              scorecard={scorecard}
+              balls={balls}
+              connectionState={connectionState}
+              lastSeq={lastSeq}
+              theme={theme}
+              onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              onEnterMatch={handleEnterMatch}
+              onInstallApp={() => void pwaInstall.triggerInstall()}
+              isAppInstalled={pwaInstall.isInstalled}
+            />
+          </motion.div>
+        </AnimatePresence>
+        {installModal}
+      </>
     );
   }
 
@@ -263,6 +283,8 @@ export function App() {
         onToggleWicketAlerts={() => void handleToggleWicketAlerts()}
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+        onInstallApp={() => void pwaInstall.triggerInstall()}
+        isAppInstalled={pwaInstall.isInstalled}
         user={user}
         onOpenAuth={() => setAuthModalOpen(true)}
         onLogout={handleLogout}
@@ -573,6 +595,7 @@ export function App() {
         replayedCount={replayedCount}
         ledgerStatus={ledgerStatus}
       />
+      {installModal}
     </motion.div>
   );
 }

@@ -3,6 +3,8 @@ import {
   Activity,
   ArrowRight,
   Bot,
+  CheckCircle2,
+  Download,
   MessageSquare,
   Moon,
   Radio,
@@ -28,6 +30,8 @@ interface LandingPageProps {
   theme: "dark" | "light";
   onToggleTheme: () => void;
   onEnterMatch: (matchId?: string, panel?: "live" | "scorecard" | "predict" | "chat" | "ask") => void;
+  onInstallApp?: () => void;
+  isAppInstalled?: boolean;
 }
 
 const TICKER_ITEMS = [
@@ -50,6 +54,8 @@ export function LandingPage({
   theme,
   onToggleTheme,
   onEnterMatch,
+  onInstallApp,
+  isAppInstalled = false,
 }: LandingPageProps) {
   const activeInn =
     scorecard?.innings.find((i) => i.innings === scorecard.currentInnings) ??
@@ -134,6 +140,25 @@ export function LandingPage({
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </button>
 
+              {onInstallApp && (
+                <button
+                  type="button"
+                  onClick={onInstallApp}
+                  aria-label={isAppInstalled ? "App installed" : "Download Krikbuzz Live App"}
+                  title={isAppInstalled ? "App installed on device" : "Download / Install as App"}
+                  className="surface-elevated inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold text-emerald-400 transition hover:border-emerald-500/45 sm:px-3"
+                >
+                  {isAppInstalled ? (
+                    <CheckCircle2 className="h-4 w-4" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {isAppInstalled ? "Installed" : "Install App"}
+                  </span>
+                </button>
+              )}
+
               <motion.button
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
@@ -207,6 +232,23 @@ export function LandingPage({
                   <Bot className="h-4 w-4 text-emerald-400" />
                   <span>Ask the Match AI</span>
                 </motion.button>
+
+                {onInstallApp && (
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    type="button"
+                    onClick={onInstallApp}
+                    className="surface-card inline-flex items-center gap-2 rounded-2xl border-emerald-500/35 px-5 py-3.5 text-sm font-bold text-emerald-400 transition hover:border-emerald-400"
+                  >
+                    {isAppInstalled ? (
+                      <CheckCircle2 className="h-4 w-4" />
+                    ) : (
+                      <Download className="h-4 w-4" />
+                    )}
+                    <span>{isAppInstalled ? "App Installed" : "Download App"}</span>
+                  </motion.button>
+                )}
               </div>
 
               {/* Micro KPI Strip */}
