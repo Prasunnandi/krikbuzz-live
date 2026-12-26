@@ -12,11 +12,13 @@ import {
 } from "lucide-react";
 import type { MatchInfo, PublicUser } from "../../shared/types.ts";
 import type { ConnectionState } from "../hooks/useMatchSocket.ts";
+import { BrandLogo } from "./BrandLogo.tsx";
 
 interface HeaderBarProps {
   matches: MatchInfo[];
   selectedMatchId: string;
   onSelectMatch: (id: string) => void;
+  onGoHome?: () => void;
   connectionState: ConnectionState;
   lastSeq: number;
   replayedCount: number;
@@ -34,6 +36,7 @@ export function HeaderBar({
   matches,
   selectedMatchId,
   onSelectMatch,
+  onGoHome,
   connectionState,
   lastSeq,
   replayedCount,
@@ -74,10 +77,13 @@ export function HeaderBar({
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
         {/* Brand + Match Selector */}
         <div className="flex items-center gap-2.5">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-sm font-black text-slate-950 shadow-lg shadow-emerald-500/20">
-              K
-            </span>
+          <button
+            type="button"
+            onClick={onGoHome}
+            title="Back to Krikbuzz Live overview"
+            className="flex items-center gap-2 rounded-xl text-left transition hover:opacity-90"
+          >
+            <BrandLogo size={34} />
             <div className="leading-tight">
               <div className="flex items-center gap-1.5 text-sm font-bold tracking-tight">
                 <span>Krikbuzz</span>
@@ -89,7 +95,7 @@ export function HeaderBar({
                 Sub-second match centre
               </p>
             </div>
-          </div>
+          </button>
 
           <label htmlFor="match-select" className="sr-only">
             Select match

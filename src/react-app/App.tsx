@@ -8,6 +8,7 @@ import {
   Shield,
   Target,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import type { BallEvent, MatchInfo, PublicUser } from "../shared/types.ts";
 import { AdminControls } from "./components/AdminControls.tsx";
 import { AskMatchPanel } from "./components/AskMatchPanel.tsx";
@@ -15,6 +16,7 @@ import { AuthModal } from "./components/AuthModal.tsx";
 import { BallFeed } from "./components/BallFeed.tsx";
 import { FanChatPanel } from "./components/FanChatPanel.tsx";
 import { HeaderBar } from "./components/HeaderBar.tsx";
+import { LandingPage } from "./components/LandingPage.tsx";
 import { PredictionsPanel } from "./components/PredictionsPanel.tsx";
 import { ScorecardPanel } from "./components/ScorecardPanel.tsx";
 import { ScoreboardHero } from "./components/ScoreboardHero.tsx";
@@ -26,6 +28,13 @@ type LeftDesktopTab = "live" | "scorecard" | "admin";
 type RightDesktopTab = "predict" | "chat" | "ask";
 
 export function App() {
+  const [view, setView] = useState<"landing" | "match">(() => {
+    if (typeof window !== "undefined") {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get("view") === "live" || window.location.hash === "#live") return "match";
+    }
+    return "landing";
+  });
   const [matches, setMatches] = useState<MatchInfo[]>([]);
   const [selectedMatchId, setSelectedMatchId] = useState<string>("demo");
   const [user, setUser] = useState<PublicUser | null>(() => loadStoredAuth().user);
@@ -150,12 +159,69 @@ export function App() {
     saveStoredAuth(null, null);
   };
 
+  const handleEnterMatch = useCallback(
+    (matchId?: string, panel?: "live" | "scorecard" | "predict" | "chat" | "ask") => {
+      if (matchId) setSelectedMatchId(matchId);
+      if (panel === "scorecard") {
+        setLeftTab("scorecard");
+        setMobileTab("scorecard");
+      } else if (panel === "predict") {
+        setRightTab("predict");
+        setMobileTab("predict");
+      } else if (panel === "chat") {
+        setRightTab("chat");
+        setMobileTab("chat");
+      } else if (panel === "ask") {
+        setRightTab("ask");
+        setMobileTab("ask");
+      } else {
+        setLeftTab("live");
+        setMobileTab("live");
+      }
+      setView("match");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    []
+  );
+
+  if (view === "landing") {
+    return (
+      <AnimatePresence mode="wait">
+        <motion.div
+          key="landing"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.25 }}
+        >
+          <LandingPage
+            matches={matches}
+            scorecard={scorecard}
+            balls={balls}
+            connectionState={connectionState}
+            lastSeq={lastSeq}
+            theme={theme}
+            onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            onEnterMatch={handleEnterMatch}
+          />
+        </motion.div>
+      </AnimatePresence>
+    );
+  }
+
   return (
-    <div className="min-h-screen pb-20 lg:pb-8">
+    <motion.div
+      key="match-centre"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.28 }}
+      className="min-h-screen pb-20 lg:pb-8"
+    >
       <HeaderBar
         matches={matches}
         selectedMatchId={selectedMatchId}
         onSelectMatch={setSelectedMatchId}
+        onGoHome={() => setView("landing")}
         connectionState={connectionState}
         lastSeq={lastSeq}
         replayedCount={replayedCount}
@@ -433,7 +499,7 @@ export function App() {
         onClose={() => setAuthModalOpen(false)}
         onAuthSuccess={handleAuthSuccess}
       />
-    </div>
+    </motion.div>
   );
 }
 export default App;

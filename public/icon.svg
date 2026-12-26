@@ -1,15 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <rect width="128" height="128" rx="28" fill="#0B1220"/>
-  <rect x="6" y="6" width="116" height="116" rx="22" stroke="#10B981" stroke-opacity="0.35" stroke-width="3"/>
-  <circle cx="64" cy="64" r="36" fill="#DC2626"/>
-  <circle cx="64" cy="64" r="36" fill="url(#seamGrad)" fill-opacity="0.3"/>
-  <path d="M40 38C56 54 56 74 40 90" stroke="#F8FAFC" stroke-width="3" stroke-dasharray="5 4" stroke-linecap="round"/>
-  <path d="M88 38C72 54 72 74 88 90" stroke="#F8FAFC" stroke-width="3" stroke-dasharray="5 4" stroke-linecap="round"/>
-  <circle cx="96" cy="30" r="10" fill="#10B981"/>
-  <defs>
-    <linearGradient id="seamGrad" x1="28" y1="28" x2="100" y2="100" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#000000"/>
-    </linearGradient>
-  </defs>
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <g id="krikbuzz-emblem">
+    <path
+      d="M128 19C157 19 185 25 208 36C213 38 216 43 216 49V118C216 171 182 210 136 234C131 237 125 237 120 234C74 210 40 171 40 118V49C40 43 43 38 48 36C71 25 99 19 128 19Z"
+      fill="#10171D"
+      stroke="#293740"
+      stroke-width="6"
+      stroke-linejoin="round"
+    />
+    <path d="M70 65H95V112L130 76H158L113 124L95 143V181H70V65Z" fill="#00E58B" />
+    <path d="M107 137L125 118L175 181H143L107 137Z" fill="#FFD329" />
+    <path d="M111 109C117 76 133 53 155 46C163 43 172 43 179 45C148 47 130 72 111 109Z" fill="#FFD329" />
+    <circle cx="177" cy="76" r="21" fill="#FFD329" />
+    <path d="M163 60L172 75L189 92M172 56L180 70L195 84" stroke="#10171D" stroke-width="4" stroke-linecap="round" />
+  </g>
 </svg>
