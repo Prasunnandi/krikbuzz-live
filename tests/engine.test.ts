@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   answerMatchQuestionDeterministic,
+  auditAnswerClaims,
   buildVerifiedFactSheet,
+  detectRefusalCategory,
   detectUntrackedQuestion,
   moderateChatDeterministic,
   validateLlmAnswerGrounding,
 } from "../src/shared/ai-grounding.ts";
 import {
   buildMatchScorecard,
+  computeBallSha256,
   computeBucket,
   computeCurrentPartnership,
   computeOversDisplay,
@@ -15,6 +18,7 @@ import {
   computeWinProbability,
   isOverLockedForPrediction,
   mapShotToSector,
+  runMonteCarloMatchSim,
   scorePrediction,
 } from "../src/shared/cricket.ts";
 import {
@@ -220,5 +224,89 @@ describe("Win Probability, Partnership & Shot Sectors (Extra Analytics)", () => 
     expect(mapShotToSector("Cracking Cover Drive", 10).sector).toBe("Extra Cover");
     expect(mapShotToSector("Pick-up Pull", 12).sector).toBe("Deep Midwicket");
     expect(mapShotToSector("Fine Leg flick", 14).sector).toBe("Fine Leg");
+  });
+});
+
+describe("Cryptographic Ledger, Monte Carlo Simulator & Two-Stage AI Citations", () => {
+  it("computes deterministic chained SHA-256 digests and detects payload tampering", async () => {
+    const fixture = getFixturePreset(0);
+    const meta = {
+      matchId: "demo",
+      matchCycle: 1,
+      oversLimit: 10,
+      teamA: fixture.teamA.name,
+      teamB: fixture.teamB.name,
+      teamAShort: fixture.teamA.short,
+      teamBShort: fixture.teamB.short,
+    };
+    const b1 = simulateNextBall(buildMatchScorecard([], meta), [], 1, fixture, { runs: 4 });
+    const h1 = await computeBallSha256(b1, "GENESIS");
+    expect(h1).toHaveLength(32);
+
+    const b2 = simulateNextBall(buildMatchScorecard([b1], meta), [b1], 2, fixture, { runs: 6 });
+    const h2 = await computeBallSha256(b2, h1);
+    expect(h2).toHaveLength(32);
+    expect(h2).not.toBe(h1);
+
+    // Mutating totalRuns breaks verification cleanly
+    const tampered = { ...b2, totalRuns: b2.totalRuns + 1 };
+    const h2Tampered = await computeBallSha256(tampered, h1);
+    expect(h2Tampered).not.toBe(h2);
+  });
+
+  it("runs 1500-trial Monte Carlo simulation with ordered P10 <= P50 <= P90 cones and EV forecast", () => {
+    const fixture = getFixturePreset(0);
+    const meta = {
+      matchId: "demo",
+      matchCycle: 2,
+      oversLimit: 10,
+      teamA: fixture.teamA.name,
+      teamB: fixture.teamB.name,
+      teamAShort: fixture.teamA.short,
+      teamBShort: fixture.teamB.short,
+    };
+    const balls: BallEvent[] = [];
+    let sc = buildMatchScorecard(balls, meta);
+    for (let i = 1; i <= 12; i++) {
+      const b = simulateNextBall(sc, balls, i, fixture, { runs: i % 3 === 0 ? 4 : 1 });
+      balls.push(b);
+      sc = buildMatchScorecard(balls, meta);
+    }
+
+    const mc = runMonteCarloMatchSim(sc, 1500);
+    expect(mc.trials).toBe(1500);
+    expect(mc.winProbA + mc.winProbB).toBe(100);
+    expect(mc.projectedFinal.p10).toBeLessThanOrEqual(mc.projectedFinal.p50);
+    expect(mc.projectedFinal.p50).toBeLessThanOrEqual(mc.projectedFinal.p90);
+    expect(mc.overCones.length).toBeGreaterThan(0);
+    const sumPct = mc.nextOverForecast.reduce((acc, f) => acc + f.probPct, 0);
+    expect(sumPct).toBe(100);
+  });
+
+  it("extracts claim citations and detects untracked refusal categories", () => {
+    const fixture = getFixturePreset(0);
+    const meta = {
+      matchId: "demo",
+      matchCycle: 1,
+      oversLimit: 10,
+      teamA: fixture.teamA.name,
+      teamB: fixture.teamB.name,
+      teamAShort: fixture.teamA.short,
+      teamBShort: fixture.teamB.short,
+    };
+    const balls: BallEvent[] = [];
+    let sc = buildMatchScorecard(balls, meta);
+    for (let i = 1; i <= 6; i++) {
+      balls.push(simulateNextBall(sc, balls, i, fixture, { runs: 4 }));
+      sc = buildMatchScorecard(balls, meta);
+    }
+    const factSheet = buildVerifiedFactSheet(sc);
+    expect(detectRefusalCategory("What was Bumrah speed in kmph?")).toBe("ball_speed_kmh");
+    expect(detectRefusalCategory("Predict who will win")).toBe("future_outcomes");
+
+    const topAns = answerMatchQuestionDeterministic("Who is the top scorer?", factSheet);
+    const audit = auditAnswerClaims(topAns, factSheet, null);
+    expect(audit.auditedNumbers.length).toBeGreaterThan(0);
+    expect(audit.citations.some((c) => c.label.includes("Top Scorer"))).toBe(true);
   });
 });

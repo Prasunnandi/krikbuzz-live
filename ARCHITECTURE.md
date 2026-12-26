@@ -3,19 +3,22 @@
 ## 1. High-Level Topology
 
 ```text
-Mobile / Web Client (React 19 + Tailwind v4 + PWA Service Worker)
+Mobile / Web Client (React 19 + Tailwind v4 + Motion + WebCrypto Verifier + PWA)
    │
-   ├── HTTPS REST (/api/*) ─────────────────────┐
-   └── WebSocket (/ws?matchId=<id>&since=<seq>) ┤
-                                                ▼
-                         Cloudflare Worker Edge Router (Hono)
-                         ├── Static Assets (SPA + sw.js + manifest)
-                         ├── Cloudflare D1 (Users, Matches, Push Subs)
-                         ├── Workers AI / Gemini / Groq / OpenRouter
-                         └── Durable Object: MatchHub (1 instance per matchId)
-                               ├── Embedded SQLite (balls, predictions, chat, summaries)
-                               ├── WebSocket Hibernation Pool + lastSentSeq attachment
-                               └── Durable Object Alarm (2.8s always-live simulator)
+   ├── HTTPS REST (/api/*) ───────────────────────────────┐
+   └── WebSocket (/ws?matchId=<id>&since=<seq>&shard=auto)┤
+                                                          ▼
+                                   Cloudflare Worker Edge Router (Hono)
+                                   ├── Static Assets (SPA + sw.js + manifest)
+                                   ├── Cloudflare D1 (Users, Matches, Push Subs)
+                                   ├── Workers AI / Gemini / Groq / OpenRouter
+                                   ├── Durable Object: RelayHub Shards (relay-0..3 per matchId)
+                                   │     ├── Hibernating WebSocket Fan-Out Pools (horizontal scale)
+                                   │     └── Edge Push Buffer + RPC Replay Sync on Upgrade
+                                   └── Durable Object: MatchHub (1 authoritative writer per matchId)
+                                         ├── Embedded SQLite + SHA-256 Hash-Chained Delivery Ledger
+                                         ├── Durable Object Alarm (2.8s always-live simulator)
+                                         └── waitUntil Fan-Out to Active RelayHub Shards
 ```
 
 ---
@@ -54,9 +57,7 @@ At **100,000 concurrent fans watching one match (`demo`)**:
 
 1. **First Bottleneck — Single-Coordinator WebSocket Fan-Out & Serialization CPU**:
    - A single `MatchHub` Durable Object (or single Node process) looping `JSON.stringify` + 100,000 `ws.send()` calls per delivery will hit single-thread CPU saturation and memory limits (128 MB per DO isolate), pushing tail fan-out latency past the 1s SLA.
-   - **Fix**: Replace single-hub fan-out with a **2-tier sharded fan-out tree**:
-     - Tier 1 (`MatchWriter` DO): single authoritative sequencer + SQLite writer + prediction settler.
-     - Tier 2 (N regional `EdgeFanout` DO shards or `hub-redis` stateless Node WS nodes subscribed to Redis Pub/Sub / Cloudflare Pub/Sub, each holding ~1,000–2,000 sockets). On ball commit, Tier 1 publishes one serialized JSON payload to Tier 2 shards, scaling horizontally with `O(1)` per-shard work (`hub-redis/server.mjs` demonstrates this pattern across multiple instances).
+   - **Implemented & Scale-Out Design**: We implemented a **2-tier sharded fan-out tree** directly on Cloudflare Workers (`RelayHub` DO shards `relay-0..relay-3` fed asynchronously via `MatchHub` `ctx.waitUntil` RPC) alongside `hub-redis/server.mjs` (Redis Pub/Sub across multi-instance Node servers). At 100k fans, expanding `RelayHub` shards from 4 to 64–128 keeps ~800–1,500 sockets per isolate with `O(1)` authoritative write work.
 2. **Second Bottleneck — Thundering Herd Reconnect Replay (`since=<seq>`)**:
    - If a regional network blip drops 50,000 fans simultaneously, 50,000 `/ws?since=...` connections hitting SQLite at the exact same second will saturate read IOPS.
    - **Fix**: Cache immutable recent-ball pages / replay windows (`since` bucketed in edge KV / CDN / Redis `LRANGE`) and use jittered exponential backoff on client reconnects so edge nodes serve replay bursts from RAM instead of hitting the primary database.

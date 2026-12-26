@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   Bot,
@@ -9,6 +9,7 @@ import {
   Target,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { runMonteCarloMatchSim } from "../shared/cricket.ts";
 import type { BallEvent, MatchInfo, PublicUser } from "../shared/types.ts";
 import { AdminControls } from "./components/AdminControls.tsx";
 import { AskMatchPanel } from "./components/AskMatchPanel.tsx";
@@ -124,6 +125,7 @@ export function App() {
     isSimulatingDrop,
     dropCountdownSec,
     replayBanner,
+    ledgerStatus,
     dismissReplayBanner,
     simulateNetworkDrop,
     sendReaction,
@@ -134,6 +136,11 @@ export function App() {
     onWicket: handleWicket,
     onOverSettled: handleOverSettled,
   });
+
+  const monteCarlo = useMemo(
+    () => (scorecard ? runMonteCarloMatchSim(scorecard, 1500) : null),
+    [scorecard]
+  );
 
   const syncedMatches = matches.map((m) =>
     m.id === selectedMatchId && scorecard
@@ -251,6 +258,7 @@ export function App() {
         isSimulatingDrop={isSimulatingDrop}
         dropCountdownSec={dropCountdownSec}
         onOpenSystemModal={() => setSystemModalOpen(true)}
+        ledgerVerified={ledgerStatus.valid && ledgerStatus.verifiedLinks > 0}
         wicketAlertsEnabled={wicketAlertsEnabled}
         onToggleWicketAlerts={() => void handleToggleWicketAlerts()}
         theme={theme}
@@ -325,6 +333,7 @@ export function App() {
               offlineCachedAt={offlineCachedAt}
               floatingReactions={floatingReactions}
               onSendReaction={(emoji) => sendReaction(emoji, user?.name ?? "Fan")}
+              monteCarlo={monteCarlo}
             />
 
             {/* Desktop Bento Split (lg+) */}
@@ -383,7 +392,9 @@ export function App() {
 
                 <div className="max-h-[540px] overflow-y-auto pr-1">
                   {leftTab === "live" && <BallFeed balls={balls} loading={loading} />}
-                  {leftTab === "scorecard" && <ScorecardPanel scorecard={scorecard} balls={balls} />}
+                  {leftTab === "scorecard" && (
+                    <ScorecardPanel scorecard={scorecard} balls={balls} monteCarlo={monteCarlo} />
+                  )}
                   {leftTab === "admin" && (
                     <AdminControls
                       matchId={selectedMatchId}
@@ -453,6 +464,7 @@ export function App() {
                     token={token}
                     onOpenAuth={() => setAuthModalOpen(true)}
                     refreshTrigger={predictionRefresh}
+                    monteCarlo={monteCarlo}
                   />
                 )}
                 {rightTab === "chat" && (
@@ -483,7 +495,9 @@ export function App() {
                   />
                 </div>
               )}
-              {mobileTab === "scorecard" && <ScorecardPanel scorecard={scorecard} balls={balls} />}
+              {mobileTab === "scorecard" && (
+                <ScorecardPanel scorecard={scorecard} balls={balls} monteCarlo={monteCarlo} />
+              )}
               {mobileTab === "predict" && (
                 <PredictionsPanel
                   matchId={selectedMatchId}
@@ -493,6 +507,7 @@ export function App() {
                   token={token}
                   onOpenAuth={() => setAuthModalOpen(true)}
                   refreshTrigger={predictionRefresh}
+                  monteCarlo={monteCarlo}
                 />
               )}
               {mobileTab === "chat" && (
@@ -556,6 +571,7 @@ export function App() {
         lastSeq={lastSeq}
         connectionState={connectionState}
         replayedCount={replayedCount}
+        ledgerStatus={ledgerStatus}
       />
     </motion.div>
   );

@@ -22,8 +22,9 @@ import {
 } from "./db.ts";
 import type { Env } from "./env.ts";
 import { MatchHub } from "./match-hub.ts";
+import { RelayHub } from "./relay-hub.ts";
 
-export { MatchHub };
+export { MatchHub, RelayHub };
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
@@ -392,7 +393,7 @@ app.post("/api/notifications/subscribe", async (c) => {
   return c.json({ subscribed: true }, 201);
 });
 
-// 9. WebSocket Hub Route (/ws?matchId=<id>&since=<seq>)
+// 9. WebSocket Hub Route (/ws?matchId=<id>&since=<seq>&shard=<auto|direct|relay-0..3>)
 async function handleWebSocketUpgrade(request: Request, env: Env): Promise<Response> {
   await ensureDatabase(env);
   const url = new URL(request.url);
@@ -402,7 +403,32 @@ async function handleWebSocketUpgrade(request: Request, env: Env): Promise<Respo
     return Response.json({ error: "Match not found" }, { status: 404 });
   }
   const stub = await getHubStub(env, match);
-  return stub.fetch(request);
+  const shardParam = url.searchParams.get("shard") || "auto";
+
+  if (shardParam === "direct" || !env.RELAY_HUB) {
+    return stub.fetch(request);
+  }
+
+  // Deterministic/distributed shard routing across 4 RelayHub DO shards
+  let shardIdx: number;
+  const explicitMatch = /^relay-([0-3])$/.exec(shardParam);
+  if (explicitMatch) {
+    shardIdx = Number(explicitMatch[1]);
+  } else {
+    const wsKey = request.headers.get("sec-websocket-key") ?? `${Date.now()}-${Math.random()}`;
+    let hash = 0;
+    for (let i = 0; i < wsKey.length; i++) {
+      hash = (hash * 31 + wsKey.charCodeAt(i)) >>> 0;
+    }
+    shardIdx = hash % 4;
+  }
+
+  const resolvedShard = `relay-${shardIdx}`;
+  const fwdUrl = new URL(request.url);
+  fwdUrl.searchParams.set("resolvedShard", resolvedShard);
+  const fwdReq = new Request(fwdUrl.toString(), request);
+  const relayStub = env.RELAY_HUB.getByName(`${match.id}:${resolvedShard}`);
+  return relayStub.fetch(fwdReq);
 }
 
 app.get("/ws", async (c) => handleWebSocketUpgrade(c.req.raw, c.env));

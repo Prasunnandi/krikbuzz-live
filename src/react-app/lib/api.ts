@@ -1,4 +1,6 @@
 import type {
+  AskAuditTrace,
+  AskCitation,
   AuthResponse,
   BallEvent,
   ChatMessage,
@@ -9,6 +11,7 @@ import type {
   PredictionBucket,
   PredictionRecord,
   PublicUser,
+  RelayShardInfo,
 } from "../../shared/types.ts";
 
 export class ApiError extends Error {
@@ -182,7 +185,13 @@ export const api = {
     ),
 
   askMatch: (matchId: string, question: string) =>
-    requestJson<{ answer: string; grounded: boolean; provider: string }>(
+    requestJson<{
+      answer: string;
+      grounded: boolean;
+      provider: string;
+      auditTrace?: AskAuditTrace;
+      citations?: AskCitation[];
+    }>(
       `/api/matches/${encodeURIComponent(matchId)}/ask`,
       {
         method: "POST",
@@ -212,9 +221,16 @@ export const api = {
       matchId: string;
       matchCycle: number;
       latestSeq: number;
+      latestHash?: string;
       connectedClients: number;
+      directClients?: number;
       simPaused: boolean;
       intervalMs: number;
+      topology?: {
+        mode: string;
+        shardCount: number;
+        shards: RelayShardInfo[];
+      };
       aiPipeline: {
         commentaryModel: string;
         moderationModel: string;

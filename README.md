@@ -17,12 +17,13 @@ A real-time, mobile-first cricket match centre powered by **Cloudflare Workers**
   - `POST /api/matches/:id/ask` constructs a `VerifiedMatchFactSheet` strictly from stored deliveries, refuses unrecorded telemetry (ball speeds, weather, DRS, career stats) upfront, and audits numeric tokens in LLM responses before returning.
 - **M7 · Mobile-First Responsive PWA UX**: Stadium dark/light modes, loading skeletons, empty/error states with retry, `aria-live` score announcements, keyboard-accessible tabs and modals.
 
-### Good-to-Have & Bonus Features
-- **G1 · Multi-Instance Redis Pub/Sub Hub (`hub-redis/`)**: Reference 2-instance Node.js + `ws` + `ioredis` Pub/Sub WebSocket hub + `docker-compose.yml` demonstrating horizontal fan-out across instances.
+### Good-to-Have, Bonus & Advanced Systems Features
+- **G1 · Sharded Edge Relay (`RelayHub` DOs) + Multi-Instance Redis Pub/Sub (`hub-redis/`)**: Horizontal fan-out across 4 `RelayHub` Durable Object shards (`relay-0..relay-3`) per match (`src/worker/relay-hub.ts`) plus reference 2-instance Node.js + `ws` + `ioredis` Pub/Sub server + `docker-compose.yml`.
 - **G2 · AI Innings Summary (3 Highlights)**: Automatically generated and broadcast when an innings finishes.
-- **Bonus · Offline Scorecard PWA**: Service worker (`public/sw.js`), web manifest, and `localStorage` snapshot caching so the scorecard works offline.
-- **Bonus · Wicket Push Alerts**: Opt-in browser/Service Worker notifications when a wicket falls.
-- **Bonus · Voice "Ask the Match"**: Web Speech API mic input + optional speech synthesis readout.
+- **Cryptographic SHA-256 Delivery Hash Chain**: Server & client (`crypto.subtle`) verify unbroken `prevHash | seq | cycle | runs | wicket | score` integrity across replayed and live frames.
+- **1,500-Trial Stochastic Monte Carlo Engine**: Real-time win probability, **P10–P90 Confidence Cone** on the Worm Chart, and **Prediction Expected Value (`EV`)** optimizer (`src/shared/cricket.ts`).
+- **Two-Stage Verifiable AI `/ask` + Interactive Edge Benchmark**: Claim citation chips, numeric audit trace (`latencyMs`, `auditedNumbers`, `hallucinationBlocked`), one-click **"Test Replay"** drop simulator, **Shot-Zone Wagon Wheel**, floating crowd reactions, and live in-browser **16-Socket P50/P95/P99 Benchmark** inside `SystemInspectorModal`.
+- **Bonus · Offline Scorecard PWA, Wicket Push Alerts & Voice "Ask the Match"**: Service worker (`public/sw.js`), `localStorage` snapshot cache, notifications, Web Speech API mic input & TTS readout.
 
 ---
 
@@ -41,7 +42,8 @@ A real-time, mobile-first cricket match centre powered by **Cloudflare Workers**
 | `POST /api/matches/:id/predictions` | Bearer | Submits `{ innings, over, bucket }` (`0-5`, `6-10`, `11+`) |
 | `GET /api/matches/:id/leaderboard` | Public | Live ranked prediction leaderboard |
 | `POST /api/matches/:id/chat` | Bearer | Posts chat `{ text }` (5 msg / 10s rate limit; HTTP 422 on abuse) |
-| `POST /api/matches/:id/ask` | Public | Grounded Q&A `{ question }` -> `{ answer }` |
+| `POST /api/matches/:id/ask` | Public | Grounded Q&A `{ question }` -> `{ answer, grounded, provider, auditTrace, citations }` |
+| `GET /api/matches/:id/system` | Public | Live DO & `RelayHub` shard topology, SHA-256 ledger tip, AI models & verified fact sheet |
 | `POST /api/matches/:id/simulate` | Admin | Emits simulated delivery (`{}` / `{ count }` / `{ runs, isWicket, ... }` / `{ action }`) |
 
 ---

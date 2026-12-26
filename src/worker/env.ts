@@ -1,8 +1,10 @@
 import type { MatchHub } from "./match-hub.ts";
+import type { RelayHub } from "./relay-hub.ts";
 
 export interface Env {
   DB: D1Database;
   MATCH_HUB: DurableObjectNamespace<MatchHub>;
+  RELAY_HUB?: DurableObjectNamespace<RelayHub>;
   ASSETS: Fetcher;
   AI: Ai;
   APP_NAME?: string;

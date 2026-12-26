@@ -28,6 +28,7 @@ interface HeaderBarProps {
   isSimulatingDrop?: boolean;
   dropCountdownSec?: number;
   onOpenSystemModal?: () => void;
+  ledgerVerified?: boolean;
   wicketAlertsEnabled: boolean;
   onToggleWicketAlerts: () => void;
   theme: "dark" | "light";
@@ -50,6 +51,7 @@ export function HeaderBar({
   isSimulatingDrop = false,
   dropCountdownSec = 0,
   onOpenSystemModal,
+  ledgerVerified = false,
   wicketAlertsEnabled,
   onToggleWicketAlerts,
   theme,
@@ -181,12 +183,17 @@ export function HeaderBar({
             <button
               type="button"
               onClick={onOpenSystemModal}
-              aria-label="Inspect system & AI guardrails"
-              title="System & AI Guardrail Inspector"
+              aria-label="Inspect system, sharding, and AI guardrails"
+              title={
+                ledgerVerified
+                  ? "SHA-256 Ledger Verified · Open System, Edge Shards & Load Benchmark"
+                  : "System, Edge Shards & AI Guardrail Inspector"
+              }
               className="surface-elevated inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-muted-token transition hover:border-emerald-500/40 hover:text-emerald-400"
             >
-              <Cpu className="h-3.5 w-3.5" />
+              <Cpu className={`h-3.5 w-3.5 ${ledgerVerified ? "text-emerald-400" : ""}`} />
               <span className="hidden lg:inline">System</span>
+              {ledgerVerified && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
             </button>
           )}
 

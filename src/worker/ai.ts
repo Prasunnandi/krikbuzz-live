@@ -1,6 +1,8 @@
 import {
   answerMatchQuestionDeterministic,
+  auditAnswerClaims,
   buildVerifiedFactSheet,
+  detectRefusalCategory,
   detectUntrackedQuestion,
   moderateChatDeterministic,
   validateLlmAnswerGrounding,
@@ -10,7 +12,13 @@ import {
   generateGroundedCommentary,
   generateGroundedInningsSummary,
 } from "../shared/simulator.ts";
-import type { BallEvent, InningsSummaryRecord, MatchScorecard } from "../shared/types.ts";
+import type {
+  AskAuditTrace,
+  AskCitation,
+  BallEvent,
+  InningsSummaryRecord,
+  MatchScorecard,
+} from "../shared/types.ts";
 import type { Env } from "./env.ts";
 
 let lastWorkersAiBallCallAt = 0;
@@ -375,12 +383,33 @@ export async function answerAskMatch(
   question: string,
   scorecard: MatchScorecard,
   inningsSummaries: InningsSummaryRecord[]
-): Promise<{ answer: string; grounded: boolean; provider: string }> {
+): Promise<{
+  answer: string;
+  grounded: boolean;
+  provider: string;
+  auditTrace: AskAuditTrace;
+  citations: AskCitation[];
+}> {
+  const startedAt = Date.now();
   const factSheet: VerifiedMatchFactSheet = buildVerifiedFactSheet(scorecard, inningsSummaries);
+  const refusalCategory = detectRefusalCategory(question);
 
   const untrackedRefusal = detectUntrackedQuestion(question);
   if (untrackedRefusal) {
-    return { answer: untrackedRefusal, grounded: true, provider: "guardrail" };
+    const audit = auditAnswerClaims(untrackedRefusal, factSheet, refusalCategory);
+    return {
+      answer: untrackedRefusal,
+      grounded: true,
+      provider: "guardrail",
+      auditTrace: {
+        provider: "guardrail",
+        latencyMs: Math.max(1, Date.now() - startedAt),
+        auditedNumbers: audit.auditedNumbers,
+        hallucinationBlocked: false,
+        refusalCategory,
+      },
+      citations: audit.citations,
+    };
   }
 
   const deterministicAnswer = answerMatchQuestionDeterministic(question, factSheet);
@@ -418,13 +447,37 @@ STRICT GROUNDING RULES:
   });
 
   if (llmRaw && validateLlmAnswerGrounding(llmRaw, factSheet)) {
-    return { answer: llmRaw.trim(), grounded: true, provider: "llm-verified" };
+    const answer = llmRaw.trim();
+    const audit = auditAnswerClaims(answer, factSheet, refusalCategory);
+    return {
+      answer,
+      grounded: true,
+      provider: "llm-verified",
+      auditTrace: {
+        provider: "llm-verified",
+        latencyMs: Math.max(1, Date.now() - startedAt),
+        auditedNumbers: audit.auditedNumbers,
+        hallucinationBlocked: false,
+        refusalCategory,
+      },
+      citations: audit.citations,
+    };
   }
 
+  const hallucinationBlocked = Boolean(llmRaw && !validateLlmAnswerGrounding(llmRaw, factSheet));
+  const audit = auditAnswerClaims(deterministicAnswer, factSheet, refusalCategory);
   return {
     answer: deterministicAnswer,
     grounded: true,
     provider: "deterministic-verified",
+    auditTrace: {
+      provider: "deterministic-verified",
+      latencyMs: Math.max(1, Date.now() - startedAt),
+      auditedNumbers: audit.auditedNumbers,
+      hallucinationBlocked,
+      refusalCategory,
+    },
+    citations: audit.citations,
   };
 }
 

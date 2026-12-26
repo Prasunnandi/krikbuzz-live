@@ -7,6 +7,7 @@ import type {
   InningsSummaryRecord,
   MatchInfo,
   MatchScorecard,
+  MonteCarloForecast,
 } from "../../shared/types.ts";
 import type { FloatingReaction } from "../hooks/useMatchSocket.ts";
 
@@ -18,6 +19,7 @@ interface ScoreboardHeroProps {
   offlineCachedAt: string | null;
   floatingReactions?: FloatingReaction[];
   onSendReaction?: (emoji: ChatReactionEmoji) => void;
+  monteCarlo?: MonteCarloForecast | null;
 }
 
 const CROWD_REACTIONS: ChatReactionEmoji[] = ["🔥", "🏏", "👏", "😱"];
@@ -30,6 +32,7 @@ export function ScoreboardHero({
   offlineCachedAt,
   floatingReactions = [],
   onSendReaction,
+  monteCarlo,
 }: ScoreboardHeroProps) {
   const activeInn =
     scorecard.innings.find((i) => i.innings === scorecard.currentInnings) ??
@@ -38,7 +41,14 @@ export function ScoreboardHero({
   const strikerStats = activeInn?.batsmen.find((b) => b.name === scorecard.activeStriker);
   const nonStrikerStats = activeInn?.batsmen.find((b) => b.name === scorecard.activeNonStriker);
   const bowlerStats = activeInn?.bowlers.find((b) => b.name === scorecard.activeBowler);
-  const winProb = computeWinProbability(scorecard);
+  const heuristicProb = computeWinProbability(scorecard);
+  const winProb = monteCarlo
+    ? {
+        teamAProb: monteCarlo.winProbA,
+        teamBProb: monteCarlo.winProbB,
+        favoredTeam: monteCarlo.winProbA >= monteCarlo.winProbB ? scorecard.teamA : scorecard.teamB,
+      }
+    : heuristicProb;
   const partnership = computeCurrentPartnership(balls, scorecard.currentInnings);
 
   const badgeTone = (label: string, isWicket: boolean, isBoundary: boolean) => {
@@ -261,7 +271,11 @@ export function ScoreboardHero({
                 {scorecard.teamAShort} {winProb.teamAProb}%
               </span>
               <span className="text-[10px] uppercase tracking-wider text-muted-token">
-                Win Probability · {winProb.favoredTeam} ahead
+                {monteCarlo ? `Monte Carlo (${monteCarlo.trials.toLocaleString()})` : "Win Prob"} ·{" "}
+                {winProb.favoredTeam} ahead
+                {monteCarlo && !scorecard.isMatchCompleted
+                  ? ` · Proj ${monteCarlo.projectedFinal.p50} (${monteCarlo.projectedFinal.p10}-${monteCarlo.projectedFinal.p90})`
+                  : ""}
               </span>
               <span className="text-amber-400">
                 {scorecard.teamBShort} {winProb.teamBProb}%

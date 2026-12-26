@@ -74,6 +74,8 @@ export interface BallEvent {
   shotType: string;
   commentary: string;
   aiCommentary: boolean;
+  prevHash?: string;
+  ballHash?: string;
   createdAt: string;
 }
 
@@ -218,6 +220,39 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+export interface MonteCarloForecast {
+  trials: number;
+  winProbA: number;
+  winProbB: number;
+  projectedFinal: { p10: number; p50: number; p90: number };
+  overCones: Array<{ over: number; p10: number; p50: number; p90: number }>;
+  nextOverForecast: Array<{
+    bucket: PredictionBucket;
+    probPct: number;
+    expectedPoints: number;
+  }>;
+}
+
+export interface AskCitation {
+  label: string;
+  detail: string;
+}
+
+export interface AskAuditTrace {
+  provider: string;
+  latencyMs: number;
+  auditedNumbers: string[];
+  hallucinationBlocked: boolean;
+  refusalCategory: string | null;
+}
+
+export interface RelayShardInfo {
+  shardId: string;
+  sockets: number;
+  pushedCount: number;
+  lastSeenMs: number;
+}
+
 export type WsServerMessage =
   | BallEvent
   | { type: "commentary"; seq: number; commentary: string; aiCommentary: boolean }
@@ -234,4 +269,5 @@ export type WsServerMessage =
     }
   | { type: "innings_summary"; summary: InningsSummaryRecord }
   | { type: "match_reset"; matchCycle: number; teamA: string; teamB: string }
-  | { type: "sync_complete"; latestSeq: number; replayed: number };
+  | { type: "sync_complete"; latestSeq: number; replayed: number }
+  | { type: "pong"; ts: number };

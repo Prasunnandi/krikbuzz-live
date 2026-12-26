@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   buildMatchScorecard,
+  computeBallSha256,
   computeBucket,
   isOverLockedForPrediction,
   isValidBucket,
@@ -16,6 +17,7 @@ import {
 import type {
   BallEvent,
   ChatMessage,
+  ChatReactionEmoji,
   ExtraType,
   InningsSummaryRecord,
   LeaderboardEntry,
@@ -23,6 +25,7 @@ import type {
   PredictionBucket,
   PredictionRecord,
   PublicUser,
+  RelayShardInfo,
   UserRole,
   WicketType,
   WsServerMessage,
@@ -63,6 +66,8 @@ interface SqlBallRow {
   shot_type: string;
   commentary: string;
   ai_commentary: number;
+  prev_hash: string | null;
+  ball_hash: string | null;
   created_at: string;
 }
 
@@ -165,6 +170,8 @@ function rowToBall(row: SqlBallRow, matchId: string): BallEvent {
     shotType: row.shot_type,
     commentary: row.commentary,
     aiCommentary: row.ai_commentary === 1,
+    ...(row.prev_hash ? { prevHash: row.prev_hash } : {}),
+    ...(row.ball_hash ? { ballHash: row.ball_hash } : {}),
     createdAt: row.created_at,
   };
 }
@@ -184,6 +191,8 @@ export class MatchHub extends DurableObject<Env> {
   private teamBShort = FIXTURE_PRESETS[0].teamB.short;
 
   private lastSeq = 0;
+  private lastBallHash = "GENESIS";
+  private lastRelaySockets = 0;
   private cycleBalls: BallEvent[] = [];
   private scorecardCache: MatchScorecard | null = null;
   private chatRateWindow = new Map<string, number[]>();
@@ -289,6 +298,25 @@ export class MatchHub extends DurableObject<Env> {
         )
       `);
 
+      try {
+        this.sql.exec("ALTER TABLE balls ADD COLUMN prev_hash TEXT");
+      } catch {
+        // Column already exists
+      }
+      try {
+        this.sql.exec("ALTER TABLE balls ADD COLUMN ball_hash TEXT");
+      } catch {
+        // Column already exists
+      }
+
+      this.sql.exec(`
+        CREATE TABLE IF NOT EXISTS relay_shards (
+          shard_id TEXT PRIMARY KEY,
+          last_seen_ms INTEGER NOT NULL,
+          last_clients INTEGER NOT NULL DEFAULT 0
+        )
+      `);
+
       this.loadStateFromStorage();
     });
   }
@@ -325,6 +353,13 @@ export class MatchHub extends DurableObject<Env> {
 
     const maxSeqRow = this.sql.exec<{ max_seq: number | null }>("SELECT MAX(seq) AS max_seq FROM balls").toArray();
     this.lastSeq = maxSeqRow[0]?.max_seq ?? 0;
+
+    const hashRow = this.sql
+      .exec<{ ball_hash: string | null }>(
+        "SELECT ball_hash FROM balls WHERE ball_hash IS NOT NULL ORDER BY seq DESC LIMIT 1"
+      )
+      .toArray();
+    this.lastBallHash = hashRow[0]?.ball_hash ?? "GENESIS";
 
     const cycleRows = this.sql
       .exec<SqlBallRow>("SELECT * FROM balls WHERE match_cycle = ? ORDER BY seq ASC", this.matchCycle)
@@ -412,6 +447,57 @@ export class MatchHub extends DurableObject<Env> {
     await this.emitNextBall();
   }
 
+  private async fanOutToRelayShards(message: WsServerMessage): Promise<void> {
+    if (!this.env.RELAY_HUB) return;
+    const cutoff = Date.now() - 10 * 60_000;
+    const shards = this.sql
+      .exec<{ shard_id: string }>("SELECT shard_id FROM relay_shards WHERE last_seen_ms > ?", cutoff)
+      .toArray();
+    if (shards.length === 0) {
+      this.lastRelaySockets = 0;
+      return;
+    }
+
+    const results = await Promise.allSettled(
+      shards.map(async (s) => {
+        const relayStub = this.env.RELAY_HUB!.getByName(`${this.matchId}:${s.shard_id}`);
+        const res = (await relayStub.pushBroadcast(message, {
+          matchId: this.matchId,
+          shardId: s.shard_id,
+        })) as { sockets: number };
+        return { shardId: s.shard_id, sockets: res.sockets ?? 0 };
+      })
+    );
+
+    let sumSockets = 0;
+    const now = Date.now();
+    for (const r of results) {
+      if (r.status === "fulfilled") {
+        sumSockets += r.value.sockets;
+        if (r.value.sockets > 0) {
+          this.sql.exec(
+            "UPDATE relay_shards SET last_seen_ms = ?, last_clients = ? WHERE shard_id = ?",
+            now,
+            r.value.sockets,
+            r.value.shardId
+          );
+        }
+      }
+    }
+    this.lastRelaySockets = sumSockets;
+  }
+
+  private hasActiveViewers(): boolean {
+    if (this.ctx.getWebSockets().length > 0 || this.lastRelaySockets > 0) return true;
+    const active = this.sql
+      .exec<{ c: number }>(
+        "SELECT COUNT(*) AS c FROM relay_shards WHERE last_seen_ms > ?",
+        Date.now() - 180_000
+      )
+      .toArray();
+    return (active[0]?.c ?? 0) > 0;
+  }
+
   private broadcast(message: WsServerMessage): void {
     const payload = JSON.stringify(message);
     const sockets = this.ctx.getWebSockets();
@@ -431,6 +517,10 @@ export class MatchHub extends DurableObject<Env> {
       } catch {
         // Ignore broken sockets; runtime fires webSocketClose/webSocketError
       }
+    }
+
+    if (this.env.RELAY_HUB) {
+      this.ctx.waitUntil(this.fanOutToRelayShards(message));
     }
   }
 
@@ -538,7 +628,7 @@ export class MatchHub extends DurableObject<Env> {
   }
 
   private async enrichBallCommentaryAsync(ball: BallEvent): Promise<void> {
-    const hasViewers = this.ctx.getWebSockets().length > 0;
+    const hasViewers = this.hasActiveViewers();
     const result = await generateAiBallCommentary(this.env, ball, hasViewers);
     if (!result.aiGenerated) return;
 
@@ -584,6 +674,10 @@ export class MatchHub extends DurableObject<Env> {
     const fixture = getFixturePreset(this.fixtureIndex);
     const nextSeq = this.lastSeq + 1;
     const ball = simulateNextBall(scorecard, this.cycleBalls, nextSeq, fixture, override);
+    const prevHash = this.lastBallHash;
+    const ballHash = await computeBallSha256(ball, prevHash);
+    ball.prevHash = prevHash;
+    ball.ballHash = ballHash;
 
     // 1. Persist synchronously first (1 row write on primary key seq)
     this.sql.exec(
@@ -591,8 +685,9 @@ export class MatchHub extends DurableObject<Env> {
         seq, match_cycle, innings, over_num, ball_in_over, over_display, is_legal,
         runs_off_bat, extras, extra_type, total_runs, is_wicket, wicket_type,
         striker, non_striker, bowler, dismissed_batter, batting_team, bowling_team,
-        team_score, team_wickets, run_rate, shot_type, commentary, ai_commentary, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        team_score, team_wickets, run_rate, shot_type, commentary, ai_commentary,
+        prev_hash, ball_hash, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ball.seq,
       ball.matchCycle,
       ball.innings,
@@ -618,10 +713,13 @@ export class MatchHub extends DurableObject<Env> {
       ball.shotType,
       ball.commentary,
       0,
+      prevHash,
+      ballHash,
       ball.createdAt
     );
 
     this.lastSeq = ball.seq;
+    this.lastBallHash = ballHash;
     this.cycleBalls.push(ball);
     this.scorecardCache = null;
 
@@ -650,7 +748,7 @@ export class MatchHub extends DurableObject<Env> {
         if (baseline) {
           this.persistInningsSummary(baseline);
           this.broadcast({ type: "innings_summary", summary: baseline });
-          if (this.ctx.getWebSockets().length > 0) {
+          if (this.hasActiveViewers()) {
             this.ctx.waitUntil(this.enrichInningsSummaryAsync(updatedScorecard, ball.innings));
           }
         }
@@ -658,7 +756,7 @@ export class MatchHub extends DurableObject<Env> {
     }
 
     // 4. Non-blocking async AI 1-line commentary upgrade
-    if (this.ctx.getWebSockets().length > 0) {
+    if (this.hasActiveViewers()) {
       this.ctx.waitUntil(this.enrichBallCommentaryAsync(ball));
     }
 
@@ -751,25 +849,118 @@ export class MatchHub extends DurableObject<Env> {
     };
   }
 
+  async subscribeRelayShard(
+    shardId: string,
+    since: number | null
+  ): Promise<{ matchCycle: number; latestSeq: number; balls: BallEvent[] }> {
+    const now = Date.now();
+    this.sql.exec(
+      `INSERT INTO relay_shards (shard_id, last_seen_ms, last_clients)
+       VALUES (?, ?, 1)
+       ON CONFLICT(shard_id) DO UPDATE SET last_seen_ms = excluded.last_seen_ms`,
+      shardId,
+      now
+    );
+
+    const rows =
+      since !== null
+        ? this.sql
+            .exec<SqlBallRow>("SELECT * FROM balls WHERE seq > ? ORDER BY seq ASC LIMIT 1000", since)
+            .toArray()
+        : this.sql
+            .exec<SqlBallRow>(
+              "SELECT * FROM balls WHERE match_cycle = ? ORDER BY seq ASC LIMIT 300",
+              this.matchCycle
+            )
+            .toArray();
+
+    return {
+      matchCycle: this.matchCycle,
+      latestSeq: this.lastSeq,
+      balls: rows.map((r) => rowToBall(r, this.matchId)),
+    };
+  }
+
+  async relayReactionFromEdge(emoji: ChatReactionEmoji, sender: string): Promise<void> {
+    this.broadcast({
+      type: "reaction",
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      emoji,
+      sender,
+      ts: Date.now(),
+    });
+  }
+
   async getSystemDiagnostics(): Promise<{
     matchId: string;
     matchCycle: number;
     latestSeq: number;
+    latestHash: string;
     connectedClients: number;
+    directClients: number;
     simPaused: boolean;
     intervalMs: number;
+    topology: {
+      mode: string;
+      shardCount: number;
+      shards: RelayShardInfo[];
+    };
     factSheet: Record<string, unknown>;
   }> {
     const scorecard = this.getScorecard();
     const summaries = this.readInningsSummaries();
     const sheet = buildVerifiedFactSheet(scorecard, summaries);
+
+    const directClients = this.ctx.getWebSockets().length;
+    const shardRows = this.sql
+      .exec<{ shard_id: string; last_seen_ms: number }>(
+        "SELECT shard_id, last_seen_ms FROM relay_shards WHERE last_seen_ms > ? ORDER BY shard_id ASC",
+        Date.now() - 10 * 60_000
+      )
+      .toArray();
+
+    const shards: RelayShardInfo[] = [];
+    let relaySockets = 0;
+    if (this.env.RELAY_HUB && shardRows.length > 0) {
+      const stats = await Promise.allSettled(
+        shardRows.map(async (row) => {
+          const relayStub = this.env.RELAY_HUB!.getByName(`${this.matchId}:${row.shard_id}`);
+          const s = (await relayStub.getShardStats()) as {
+            shardId: string;
+            sockets: number;
+            pushedCount: number;
+          };
+          return {
+            shardId: row.shard_id,
+            sockets: s.sockets ?? 0,
+            pushedCount: s.pushedCount ?? 0,
+            lastSeenMs: row.last_seen_ms,
+          };
+        })
+      );
+      for (const r of stats) {
+        if (r.status === "fulfilled") {
+          relaySockets += r.value.sockets;
+          shards.push(r.value);
+        }
+      }
+    }
+    this.lastRelaySockets = relaySockets;
+
     return {
       matchId: this.matchId,
       matchCycle: this.matchCycle,
       latestSeq: this.lastSeq,
-      connectedClients: this.ctx.getWebSockets().length,
+      latestHash: this.lastBallHash,
+      connectedClients: directClients + relaySockets,
+      directClients,
       simPaused: this.simPaused,
       intervalMs: this.intervalMs,
+      topology: {
+        mode: this.env.RELAY_HUB ? "sharded-edge-relay" : "single-hub",
+        shardCount: shards.length,
+        shards,
+      },
       factSheet: {
         ...sheet,
         allowedNumbers: Array.from(sheet.allowedNumbers).slice(0, 60),

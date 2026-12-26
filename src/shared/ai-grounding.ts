@@ -1,4 +1,5 @@
 import type {
+  AskCitation,
   BatsmanStats,
   BowlerStats,
   InningsSummaryRecord,
@@ -44,36 +45,55 @@ export interface VerifiedMatchFactSheet {
   allowedNumbers: Set<string>;
 }
 
-const UNTRACKED_TOPICS: Array<{ pattern: RegExp; topic: string }> = [
+const UNTRACKED_TOPICS: Array<{ pattern: RegExp; topic: string; category: string }> = [
   {
     pattern: /\b(speed|kmph|km\/h|mph|pace|velocity|fastest ball)\b/i,
     topic: "delivery speeds (km/h or mph)",
+    category: "ball_speed_kmh",
   },
   {
     pattern: /\b(weather|rain|humidity|temperature|wind|forecast|dew)\b/i,
     topic: "weather and pitch moisture conditions",
+    category: "weather_conditions",
   },
   {
     pattern: /\b(umpire|referee|third umpire|drs|hawk-?eye|snicko|ultraedge)\b/i,
     topic: "umpire names and DRS/ball-tracking telemetry",
+    category: "drs_hawk_eye",
   },
   {
     pattern: /\b(crowd|attendance|ticket|tickets|capacity|broadcast|tv channel)\b/i,
     topic: "stadium attendance and broadcast info",
+    category: "crowd_attendance",
   },
   {
     pattern: /\b(career|odi|test match|world cup|ipl history|ranking|net worth|salary|age|birthday)\b/i,
     topic: "player career or off-match biographical stats",
+    category: "player_career_stats",
   },
   {
     pattern: /\b(wagon wheel|pitch map|angle|bounce|swing degree|spin rpm)\b/i,
     topic: "ball-tracking coordinates, swing/spin metrics, or wagon wheels",
+    category: "pitch_map",
   },
   {
     pattern: /\b(toss|won the toss|elected to)\b/i,
     topic: "coin toss outcome (not recorded in the ball-by-ball feed)",
+    category: "toss_details",
   },
 ];
+
+export function detectRefusalCategory(question: string): string | null {
+  for (const item of UNTRACKED_TOPICS) {
+    if (item.pattern.test(question)) {
+      return item.category;
+    }
+  }
+  if (/\b(will win|going to win|predict the winner|who wins|guarantee)\b/i.test(question)) {
+    return "future_outcomes";
+  }
+  return null;
+}
 
 export function buildVerifiedFactSheet(
   scorecard: MatchScorecard,
@@ -386,6 +406,71 @@ export function validateLlmAnswerGrounding(
     return false;
   }
   return true;
+}
+
+export function auditAnswerClaims(
+  answer: string,
+  factSheet: VerifiedMatchFactSheet,
+  refusalCategory: string | null = null
+): { auditedNumbers: string[]; citations: AskCitation[] } {
+  const numberTokens = Array.from(new Set(answer.match(/\b\d+(?:\.\d+)?\b/g) ?? [])).slice(0, 12);
+  const citations: AskCitation[] = [];
+  const lower = answer.toLowerCase();
+
+  if (refusalCategory) {
+    citations.push({
+      label: "Guardrail Boundary",
+      detail: `Refused untracked scope: ${refusalCategory}`,
+    });
+  }
+
+  if (factSheet.topScorerOverall && lower.includes(factSheet.topScorerOverall.name.split(" ").pop()!.toLowerCase())) {
+    const t = factSheet.topScorerOverall;
+    citations.push({
+      label: "Top Scorer Ledger",
+      detail: `${t.name}: ${t.runs}(${t.balls}b), SR ${t.strikeRate}`,
+    });
+  }
+
+  if (factSheet.topBowlerOverall && lower.includes(factSheet.topBowlerOverall.name.split(" ").pop()!.toLowerCase())) {
+    const bw = factSheet.topBowlerOverall;
+    citations.push({
+      label: "Top Bowler Ledger",
+      detail: `${bw.name}: ${bw.wickets}/${bw.runs} (${bw.overs} ov)`,
+    });
+  }
+
+  if (factSheet.target !== null && (lower.includes("target") || lower.includes("need") || lower.includes("required"))) {
+    citations.push({
+      label: "Chase Target",
+      detail: `Target ${factSheet.target} · Need ${factSheet.requiredRuns ?? 0}`,
+    });
+  }
+
+  for (const inn of factSheet.innings) {
+    if (
+      lower.includes(inn.battingTeam.toLowerCase()) ||
+      lower.includes(`${inn.runs}/${inn.wickets}`) ||
+      lower.includes(String(inn.runRate))
+    ) {
+      citations.push({
+        label: `Inn ${inn.innings} Scorecard`,
+        detail: `${inn.battingTeam} ${inn.runs}/${inn.wickets} (${inn.overs} ov, CRR ${inn.runRate})`,
+      });
+    }
+  }
+
+  if (citations.length === 0) {
+    citations.push({
+      label: "Match Fact Sheet",
+      detail: `Cycle #${factSheet.matchCycle} · Verified SQLite Snapshot`,
+    });
+  }
+
+  return {
+    auditedNumbers: numberTokens,
+    citations: citations.slice(0, 4),
+  };
 }
 
 const ABUSIVE_PATTERNS: RegExp[] = [

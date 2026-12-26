@@ -4,6 +4,7 @@ import { isOverLockedForPrediction, VALID_BUCKETS } from "../../shared/cricket.t
 import type {
   LeaderboardEntry,
   MatchScorecard,
+  MonteCarloForecast,
   PredictionBucket,
   PredictionRecord,
   PublicUser,
@@ -18,6 +19,7 @@ interface PredictionsPanelProps {
   token: string | null;
   onOpenAuth: () => void;
   refreshTrigger: number;
+  monteCarlo?: MonteCarloForecast | null;
 }
 
 export function PredictionsPanel({
@@ -28,6 +30,7 @@ export function PredictionsPanel({
   token,
   onOpenAuth,
   refreshTrigger,
+  monteCarlo,
 }: PredictionsPanelProps) {
   const [selectedInnings, setSelectedInnings] = useState(scorecard.currentInnings);
   const [selectedOver, setSelectedOver] = useState(scorecard.nextPredictableOver);
@@ -198,22 +201,30 @@ export function PredictionsPanel({
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-2">
-              {VALID_BUCKETS.map((bucket) => (
-                <button
-                  key={bucket}
-                  type="button"
-                  disabled={submitting !== null}
-                  onClick={() => void handlePredict(bucket)}
-                  className="surface-card group flex flex-col items-center rounded-xl p-2.5 text-center transition hover:border-emerald-500/60 hover:bg-emerald-500/10 disabled:opacity-50"
-                >
-                  <span className="text-sm font-black tabular-nums text-emerald-400 group-hover:scale-105 transition">
-                    {submitting === bucket ? "..." : bucket}
-                  </span>
-                  <span className="mt-0.5 text-[10px] leading-tight text-muted-token">
-                    {bucketDescriptions[bucket].split("·")[0]}
-                  </span>
-                </button>
-              ))}
+              {VALID_BUCKETS.map((bucket) => {
+                const fc = monteCarlo?.nextOverForecast.find((f) => f.bucket === bucket);
+                return (
+                  <button
+                    key={bucket}
+                    type="button"
+                    disabled={submitting !== null}
+                    onClick={() => void handlePredict(bucket)}
+                    className="surface-card group flex flex-col items-center rounded-xl p-2.5 text-center transition hover:border-emerald-500/60 hover:bg-emerald-500/10 disabled:opacity-50"
+                  >
+                    <span className="text-sm font-black tabular-nums text-emerald-400 group-hover:scale-105 transition">
+                      {submitting === bucket ? "..." : bucket}
+                    </span>
+                    <span className="mt-0.5 text-[10px] leading-tight text-muted-token">
+                      {bucketDescriptions[bucket].split("·")[0]}
+                    </span>
+                    {fc && (
+                      <span className="mt-1 rounded bg-slate-800/70 px-1.5 py-0.5 text-[9px] font-semibold tabular-nums text-sky-300">
+                        {fc.probPct}% · EV {fc.expectedPoints}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

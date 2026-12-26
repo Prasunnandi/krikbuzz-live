@@ -1,13 +1,14 @@
 import { useState } from "react";
-import type { BallEvent, MatchScorecard } from "../../shared/types.ts";
+import type { BallEvent, MatchScorecard, MonteCarloForecast } from "../../shared/types.ts";
 import { WagonWheelCard } from "./WagonWheelCard.tsx";
 
 interface ScorecardPanelProps {
   scorecard: MatchScorecard;
   balls?: BallEvent[];
+  monteCarlo?: MonteCarloForecast | null;
 }
 
-export function ScorecardPanel({ scorecard, balls = [] }: ScorecardPanelProps) {
+export function ScorecardPanel({ scorecard, balls = [], monteCarlo }: ScorecardPanelProps) {
   const [selectedInnings, setSelectedInnings] = useState<number>(scorecard.currentInnings);
   const activeInn =
     scorecard.innings.find((i) => i.innings === selectedInnings) ??
@@ -43,12 +44,32 @@ export function ScorecardPanel({ scorecard, balls = [] }: ScorecardPanelProps) {
       points,
     };
   });
+  const coneMaxRuns = monteCarlo?.overCones.reduce((m, c) => Math.max(m, c.p90), 0) ?? 0;
   const wormMaxRuns = Math.max(
     30,
+    coneMaxRuns,
     ...wormSeries.flatMap((s) => s.points.map((p) => p.cum))
   );
   const wormX = (ov: number) => 24 + (ov / Math.max(1, wormMaxOvers)) * 356;
   const wormY = (runs: number) => 106 - (runs / Math.max(1, wormMaxRuns)) * 88;
+
+  const activeSeries = wormSeries.find((s) => s.innings === scorecard.currentInnings);
+  const activeAnchorPt = activeSeries?.points[activeSeries.points.length - 1] ?? { over: 0, cum: 0 };
+  const coneCones = monteCarlo?.overCones.filter((c) => c.over > activeAnchorPt.over) ?? [];
+  const coneTopPts = [activeAnchorPt, ...coneCones.map((c) => ({ over: c.over, cum: c.p90 }))];
+  const coneBotPts = [...coneCones.map((c) => ({ over: c.over, cum: c.p10 })).reverse(), activeAnchorPt];
+  const conePolygonPts =
+    coneCones.length > 0
+      ? [...coneTopPts, ...coneBotPts]
+          .map((p) => `${wormX(p.over).toFixed(1)},${wormY(p.cum).toFixed(1)}`)
+          .join(" ")
+      : "";
+  const coneMedianPts =
+    coneCones.length > 0
+      ? [activeAnchorPt, ...coneCones.map((c) => ({ over: c.over, cum: c.p50 }))]
+          .map((p) => `${wormX(p.over).toFixed(1)},${wormY(p.cum).toFixed(1)}`)
+          .join(" ")
+      : "";
 
   return (
     <div className="space-y-4">
@@ -140,6 +161,12 @@ export function ScorecardPanel({ scorecard, balls = [] }: ScorecardPanelProps) {
                   </span>
                 </span>
               ))}
+              {coneCones.length > 0 && (
+                <span className="inline-flex items-center gap-1 text-sky-300">
+                  <span className="h-2 w-3 rounded-sm bg-sky-400/35 border border-sky-400/70" />
+                  <span>P10-P90 Cone</span>
+                </span>
+              )}
             </div>
           </div>
 
@@ -184,6 +211,18 @@ export function ScorecardPanel({ scorecard, balls = [] }: ScorecardPanelProps) {
               strokeOpacity="0.35"
               strokeWidth="1"
             />
+            {conePolygonPts && (
+              <g>
+                <polygon points={conePolygonPts} fill="#38BDF8" fillOpacity="0.16" />
+                <polyline
+                  fill="none"
+                  stroke="#38BDF8"
+                  strokeWidth="1.6"
+                  strokeDasharray="4 3"
+                  points={coneMedianPts}
+                />
+              </g>
+            )}
             {wormSeries.map((s) => {
               const polylinePts = s.points
                 .map((p) => `${wormX(p.over).toFixed(1)},${wormY(p.cum).toFixed(1)}`)

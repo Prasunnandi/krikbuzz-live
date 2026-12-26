@@ -4,6 +4,7 @@ import type {
   BowlerStats,
   InningsScorecard,
   MatchScorecard,
+  MonteCarloForecast,
   OverSummary,
   PredictionBucket,
 } from "./types.ts";
@@ -552,4 +553,282 @@ export function mapShotToSector(shotType: string, seq = 0): ShotSector {
   const fallbackAngles = [120, 155, 205, 235, 265, 85];
   const angleDeg = fallbackAngles[seq % fallbackAngles.length];
   return { sector: "Outfield", angleDeg };
+}
+
+// --- Tamper-Evident SHA-256 Hash-Chain Digest ---
+
+export function canonicalBallHashPayload(
+  ball: Pick<
+    BallEvent,
+    | "seq"
+    | "matchCycle"
+    | "innings"
+    | "over"
+    | "ball"
+    | "totalRuns"
+    | "isWicket"
+    | "teamScore"
+    | "teamWickets"
+  >,
+  prevHash = "GENESIS"
+): string {
+  return [
+    prevHash,
+    ball.seq,
+    ball.matchCycle,
+    ball.innings,
+    ball.over,
+    ball.ball,
+    ball.totalRuns,
+    ball.isWicket ? 1 : 0,
+    ball.teamScore,
+    ball.teamWickets,
+  ].join("|");
+}
+
+export async function computeBallSha256(
+  ball: Pick<
+    BallEvent,
+    | "seq"
+    | "matchCycle"
+    | "innings"
+    | "over"
+    | "ball"
+    | "totalRuns"
+    | "isWicket"
+    | "teamScore"
+    | "teamWickets"
+  >,
+  prevHash = "GENESIS"
+): Promise<string> {
+  const bytes = new TextEncoder().encode(canonicalBallHashPayload(ball, prevHash));
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  const view = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < view.length; i++) {
+    hex += view[i].toString(16).padStart(2, "0");
+  }
+  return hex.slice(0, 32);
+}
+
+// --- Stochastic 1,500-Trial Monte Carlo Simulator & EV Predictor ---
+
+function createSeededPrng(seed: number): () => number {
+  let state = seed >>> 0 || 1;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function sampleMarkovDelivery(
+  rand: () => number,
+  wicketsLost: number,
+  aggression: number
+): { runs: number; isWicket: boolean; isLegal: boolean } {
+  if (rand() < 0.045) {
+    return { runs: 1, isWicket: false, isLegal: false }; // wide
+  }
+  const wicketProb = Math.min(0.14, 0.042 * aggression + (wicketsLost >= 6 ? 0.018 : 0));
+  const roll = rand();
+  if (roll < wicketProb) {
+    return { runs: 0, isWicket: true, isLegal: true };
+  }
+  const adj = Math.min(1.45, Math.max(0.7, aggression));
+  const boundaryBoost = wicketsLost <= 5 ? adj : 0.85;
+  const sixProb = Math.min(0.15, 0.068 * boundaryBoost);
+  const fourProb = Math.min(0.2, 0.115 * boundaryBoost);
+  const twoProb = 0.095;
+  const singleProb = 0.38;
+
+  const r = rand();
+  if (r < sixProb) return { runs: 6, isWicket: false, isLegal: true };
+  if (r < sixProb + fourProb) return { runs: 4, isWicket: false, isLegal: true };
+  if (r < sixProb + fourProb + twoProb) return { runs: 2, isWicket: false, isLegal: true };
+  if (r < sixProb + fourProb + twoProb + singleProb) return { runs: 1, isWicket: false, isLegal: true };
+  return { runs: 0, isWicket: false, isLegal: true };
+}
+
+function pickPercentile(sortedAsc: number[], q: number): number {
+  if (sortedAsc.length === 0) return 0;
+  const idx = Math.min(sortedAsc.length - 1, Math.max(0, Math.floor((sortedAsc.length - 1) * q)));
+  return sortedAsc[idx];
+}
+
+export function runMonteCarloMatchSim(
+  scorecard: MatchScorecard,
+  trials = 1500
+): MonteCarloForecast {
+  const safeTrials = Math.min(4000, Math.max(200, trials));
+  const rand = createSeededPrng(
+    (scorecard.matchCycle * 2654435761) ^ (scorecard.latestSeq * 1013904223 + 17)
+  );
+  const totalLegalPerInn = scorecard.oversLimit * 6;
+  const inn1 = scorecard.innings.find((i) => i.innings === 1);
+  const inn2 = scorecard.innings.find((i) => i.innings === 2);
+  const activeInn = scorecard.currentInnings === 2 && inn2 ? inn2 : inn1;
+
+  if (!activeInn || scorecard.isMatchCompleted) {
+    const finalRuns = activeInn?.runs ?? 0;
+    const winA =
+      scorecard.isMatchCompleted && inn1 && inn2
+        ? inn2.runs >= inn1.runs + 1
+          ? 0
+          : inn2.runs === inn1.runs
+            ? 50
+            : 100
+        : 50;
+    return {
+      trials: safeTrials,
+      winProbA: winA,
+      winProbB: 100 - winA,
+      projectedFinal: { p10: finalRuns, p50: finalRuns, p90: finalRuns },
+      overCones: [],
+      nextOverForecast: [
+        { bucket: "0-5", probPct: 33, expectedPoints: 4.3 },
+        { bucket: "6-10", probPct: 34, expectedPoints: 5.4 },
+        { bucket: "11+", probPct: 33, expectedPoints: 4.3 },
+      ],
+    };
+  }
+
+  const startLegal = activeInn.legalBalls;
+  const startRuns = activeInn.runs;
+  const startWickets = activeInn.wickets;
+  const target = scorecard.target;
+  const currentOverNum = Math.floor(startLegal / 6) + 1;
+  const targetSlotOver = scorecard.nextPredictableOver;
+
+  const overBucketsRuns = new Map<number, number[]>();
+  for (let ov = currentOverNum; ov <= scorecard.oversLimit; ov++) {
+    overBucketsRuns.set(ov, []);
+  }
+  const finalTotals: number[] = [];
+  let teamAWins = 0;
+  let ties = 0;
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+
+  for (let t = 0; t < safeTrials; t++) {
+    let runs = startRuns;
+    let wickets = startWickets;
+    let legal = startLegal;
+    let nextSlotRuns = 0;
+
+    while (legal < totalLegalPerInn && wickets < 10) {
+      if (target !== null && runs >= target) break;
+      const ovNow = Math.floor(legal / 6) + 1;
+      const ballsRem = totalLegalPerInn - legal;
+      const rrr = target !== null && ballsRem > 0 ? ((target - runs) * 6) / ballsRem : 9.2;
+      const aggression = target !== null ? Math.min(1.5, Math.max(0.75, rrr / 9.2)) : 1.0 + (ovNow / scorecard.oversLimit) * 0.25;
+
+      const d = sampleMarkovDelivery(rand, wickets, aggression);
+      runs += d.runs;
+      if (d.isWicket) wickets += 1;
+      if (d.isLegal) legal += 1;
+      if (ovNow === targetSlotOver) nextSlotRuns += d.runs;
+
+      const justFinishedOver = d.isLegal && legal % 6 === 0;
+      const reachedEnd = legal >= totalLegalPerInn || wickets >= 10 || (target !== null && runs >= target);
+      if (justFinishedOver || reachedEnd) {
+        const closedOver = d.isLegal && legal % 6 === 0 ? legal / 6 : Math.min(scorecard.oversLimit, Math.floor(legal / 6) + 1);
+        const arr = overBucketsRuns.get(closedOver);
+        if (arr && arr.length === t) arr.push(runs);
+      }
+    }
+
+    // Backfill any remaining future overs for aborted innings (all-out or chase won early)
+    for (let ov = currentOverNum; ov <= scorecard.oversLimit; ov++) {
+      const arr = overBucketsRuns.get(ov);
+      if (arr && arr.length <= t) arr.push(runs);
+    }
+
+    finalTotals.push(runs);
+    const nb = computeBucket(nextSlotRuns);
+    if (nb === "0-5") b0 += 1;
+    else if (nb === "6-10") b1 += 1;
+    else b2 += 1;
+
+    if (scorecard.currentInnings === 1) {
+      // Simulate full Team B chase against runs + 1
+      const simTarget = runs + 1;
+      let chRuns = 0;
+      let chWickets = 0;
+      let chLegal = 0;
+      while (chLegal < totalLegalPerInn && chWickets < 10 && chRuns < simTarget) {
+        const chRem = totalLegalPerInn - chLegal;
+        const chRrr = ((simTarget - chRuns) * 6) / Math.max(1, chRem);
+        const d = sampleMarkovDelivery(rand, chWickets, Math.min(1.5, Math.max(0.75, chRrr / 9.2)));
+        chRuns += d.runs;
+        if (d.isWicket) chWickets += 1;
+        if (d.isLegal) chLegal += 1;
+      }
+      if (chRuns < simTarget) {
+        if (chRuns === runs) ties += 1;
+        else teamAWins += 1;
+      }
+    } else if (target !== null) {
+      if (runs < target) {
+        if (runs === target - 1) ties += 1;
+        else teamAWins += 1;
+      }
+    }
+  }
+
+  finalTotals.sort((a, b) => a - b);
+  const rawProbA = Math.round(((teamAWins + ties * 0.5) / safeTrials) * 100);
+  const winProbA = Math.min(97, Math.max(3, rawProbA));
+  const winProbB = 100 - winProbA;
+
+  const overCones: MonteCarloForecast["overCones"] = [];
+  for (let ov = currentOverNum; ov <= scorecard.oversLimit; ov++) {
+    const arr = (overBucketsRuns.get(ov) ?? []).sort((a, b) => a - b);
+    if (arr.length > 0) {
+      overCones.push({
+        over: ov,
+        p10: pickPercentile(arr, 0.1),
+        p50: pickPercentile(arr, 0.5),
+        p90: pickPercentile(arr, 0.9),
+      });
+    }
+  }
+
+  const p0 = b0 / safeTrials;
+  const p1 = b1 / safeTrials;
+  const p2 = b2 / safeTrials;
+  const pct0 = Math.round(p0 * 100);
+  const pct1 = Math.round(p1 * 100);
+  const pct2 = Math.max(0, 100 - pct0 - pct1);
+
+  return {
+    trials: safeTrials,
+    winProbA,
+    winProbB,
+    projectedFinal: {
+      p10: pickPercentile(finalTotals, 0.1),
+      p50: pickPercentile(finalTotals, 0.5),
+      p90: pickPercentile(finalTotals, 0.9),
+    },
+    overCones,
+    nextOverForecast: [
+      {
+        bucket: "0-5",
+        probPct: pct0,
+        expectedPoints: Number((10 * p0 + 3 * p1).toFixed(2)),
+      },
+      {
+        bucket: "6-10",
+        probPct: pct1,
+        expectedPoints: Number((10 * p1 + 3 * (p0 + p2)).toFixed(2)),
+      },
+      {
+        bucket: "11+",
+        probPct: pct2,
+        expectedPoints: Number((10 * p2 + 3 * p1).toFixed(2)),
+      },
+    ],
+  };
 }

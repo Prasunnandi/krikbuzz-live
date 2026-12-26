@@ -27,6 +27,10 @@
       {
         "name": "MATCH_HUB",
         "class_name": "MatchHub"
+      },
+      {
+        "name": "RELAY_HUB",
+        "class_name": "RelayHub"
       }
     ]
   },
@@ -34,6 +38,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["MatchHub"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["RelayHub"]
     }
   ],
   "ai": {

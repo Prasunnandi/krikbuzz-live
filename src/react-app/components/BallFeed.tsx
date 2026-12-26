@@ -1,4 +1,5 @@
-import { Sparkles } from "lucide-react";
+import { useState } from "react";
+import { ShieldCheck, Sparkles } from "lucide-react";
 import { formatBallBadge } from "../../shared/cricket.ts";
 import type { BallEvent } from "../../shared/types.ts";
 
@@ -7,8 +8,22 @@ interface BallFeedProps {
   loading: boolean;
 }
 
+type FeedFilter = "all" | "boundaries" | "wickets" | "extras";
+
 export function BallFeed({ balls, loading }: BallFeedProps) {
+  const [filter, setFilter] = useState<FeedFilter>("all");
   const ordered = [...balls].sort((a, b) => b.seq - a.seq);
+
+  const boundariesCount = ordered.filter((b) => b.runsOffBat === 4 || b.runsOffBat === 6).length;
+  const wicketsCount = ordered.filter((b) => b.isWicket).length;
+  const extrasCount = ordered.filter((b) => b.extraType !== null || b.extras > 0).length;
+
+  const visibleBalls = ordered.filter((b) => {
+    if (filter === "boundaries") return b.runsOffBat === 4 || b.runsOffBat === 6;
+    if (filter === "wickets") return b.isWicket;
+    if (filter === "extras") return b.extraType !== null || b.extras > 0;
+    return true;
+  });
 
   if (loading && ordered.length === 0) {
     return (
@@ -30,7 +45,40 @@ export function BallFeed({ balls, loading }: BallFeedProps) {
 
   return (
     <div className="space-y-2.5" aria-label="Ball-by-ball live feed">
-      {ordered.map((ball) => {
+      {/* Phase & Event Filters */}
+      <div className="flex flex-wrap items-center gap-1.5 pb-1">
+        {(
+          [
+            { id: "all", label: `All (${ordered.length})` },
+            { id: "boundaries", label: `4s & 6s (${boundariesCount})` },
+            { id: "wickets", label: `Wickets (${wicketsCount})` },
+            { id: "extras", label: `Extras (${extrasCount})` },
+          ] as const
+        ).map((tab) => {
+          const active = filter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilter(tab.id)}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold tabular-nums transition ${
+                active
+                  ? "bg-emerald-500 text-slate-950"
+                  : "surface-elevated text-muted-token hover:text-emerald-400"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {visibleBalls.length === 0 ? (
+        <div className="surface-elevated rounded-xl p-5 text-center text-xs text-muted-token">
+          No deliveries match the &quot;{filter}&quot; filter in the current cycle yet.
+        </div>
+      ) : (
+        visibleBalls.map((ball) => {
         const badge = formatBallBadge(ball);
         const isSix = ball.runsOffBat === 6;
         const isFour = ball.runsOffBat === 4;
@@ -82,6 +130,15 @@ export function BallFeed({ balls, loading }: BallFeedProps) {
                     {ball.teamScore}/{ball.teamWickets}
                   </span>
                   <span className="opacity-60">#{ball.seq}</span>
+                  {ball.ballHash && (
+                    <span
+                      title={`SHA-256 Chain Digest: ${ball.ballHash}`}
+                      className="hidden items-center gap-0.5 rounded bg-slate-800/60 px-1 py-0.5 font-mono text-[9px] text-emerald-400 sm:inline-flex"
+                    >
+                      <ShieldCheck className="h-2.5 w-2.5" />
+                      {ball.ballHash.slice(0, 6)}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -91,7 +148,8 @@ export function BallFeed({ balls, loading }: BallFeedProps) {
             </div>
           </article>
         );
-      })}
+      })
+      )}
     </div>
   );
 }

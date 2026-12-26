@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { buildMatchScorecard } from "../../shared/cricket.ts";
+import { buildMatchScorecard, computeBallSha256 } from "../../shared/cricket.ts";
 import type {
   BallEvent,
   ChatMessage,
@@ -32,6 +32,13 @@ export interface ReplayBanner {
   toSeq: number;
 }
 
+export interface LedgerIntegrityStatus {
+  valid: boolean;
+  verifiedLinks: number;
+  latestHash: string | null;
+  checkedUpToSeq: number;
+}
+
 interface UseMatchSocketOptions {
   matchId: string;
   onWicket?: (ball: BallEvent) => void;
@@ -55,6 +62,12 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
   const [isSimulatingDrop, setIsSimulatingDrop] = useState(false);
   const [dropCountdownSec, setDropCountdownSec] = useState(0);
   const [replayBanner, setReplayBanner] = useState<ReplayBanner | null>(null);
+  const [ledgerStatus, setLedgerStatus] = useState<LedgerIntegrityStatus>({
+    valid: true,
+    verifiedLinks: 0,
+    latestHash: null,
+    checkedUpToSeq: 0,
+  });
 
   const lastSeqRef = useRef(0);
   const ballsRef = useRef<BallEvent[]>([]);
@@ -167,7 +180,7 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
 
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const since = lastSeqRef.current;
-      const wsUrl = `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`;
+      const wsUrl = `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}&shard=auto`;
       setConnectionState(since > 0 ? "reconnecting" : "connecting");
 
       const ws = new WebSocket(wsUrl);
@@ -397,6 +410,47 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
     }
   }, []);
 
+  useEffect(() => {
+    if (balls.length === 0 || typeof globalThis.crypto?.subtle === "undefined") {
+      setLedgerStatus({ valid: true, verifiedLinks: 0, latestHash: null, checkedUpToSeq: 0 });
+      return;
+    }
+    let cancelled = false;
+    const verify = async () => {
+      const sorted = [...balls].sort((a, b) => a.seq - b.seq);
+      let valid = true;
+      let verifiedLinks = 0;
+      let latestHash: string | null = null;
+      let checkedUpToSeq = 0;
+
+      for (let i = 0; i < sorted.length; i++) {
+        const curr = sorted[i];
+        if (!curr.ballHash || !curr.prevHash) continue;
+        const expected = await computeBallSha256(curr, curr.prevHash);
+        if (expected !== curr.ballHash) {
+          valid = false;
+          break;
+        }
+        const prev = i > 0 ? sorted[i - 1] : null;
+        if (prev && prev.seq + 1 === curr.seq && prev.ballHash && curr.prevHash !== prev.ballHash) {
+          valid = false;
+          break;
+        }
+        verifiedLinks += 1;
+        latestHash = curr.ballHash;
+        checkedUpToSeq = curr.seq;
+      }
+
+      if (!cancelled) {
+        setLedgerStatus({ valid, verifiedLinks, latestHash, checkedUpToSeq });
+      }
+    };
+    void verify();
+    return () => {
+      cancelled = true;
+    };
+  }, [balls]);
+
   return {
     loading,
     error,
@@ -414,6 +468,7 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
     isSimulatingDrop,
     dropCountdownSec,
     replayBanner,
+    ledgerStatus,
     dismissReplayBanner: () => setReplayBanner(null),
     simulateNetworkDrop,
     sendReaction,
