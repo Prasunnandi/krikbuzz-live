@@ -20,6 +20,7 @@ import {
   mapShotToSector,
   runMonteCarloMatchSim,
   scorePrediction,
+  summarizeLatencySla,
 } from "../src/shared/cricket.ts";
 import {
   generateGroundedInningsSummary,
@@ -490,5 +491,19 @@ describe("Ask AI Specific Queries (Last Wicket, Current Match) & Hinglish Chat",
     for (const p of picks) {
       expect(["0-5", "6-10", "11+"]).toContain(p.bucket);
     }
+  });
+
+  it("summarizes delivery SLA latency percentiles accurately", () => {
+    expect(summarizeLatencySla([])).toEqual({
+      p50Ms: null,
+      p95Ms: null,
+      maxMs: null,
+      lastMs: null,
+    });
+    const summary = summarizeLatencySla([45, 120, 30, 85, 210, 60, 40]);
+    expect(summary.p50Ms).toBe(60);
+    expect(summary.p95Ms).toBeGreaterThanOrEqual(120);
+    expect(summary.maxMs).toBe(210);
+    expect(summary.lastMs).toBe(40);
   });
 });

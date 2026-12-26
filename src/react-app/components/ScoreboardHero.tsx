@@ -1,9 +1,24 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, ChevronUp, Sparkles, Trophy, Users, Zap } from "lucide-react";
+import {
+  Activity,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+  Share2,
+  Sparkles,
+  Trophy,
+  Users,
+  Volume2,
+  VolumeX,
+  WifiOff,
+  Zap,
+} from "lucide-react";
 import { computeCurrentPartnership, computeWinProbability } from "../../shared/cricket.ts";
 import type {
   BallEvent,
   ChatReactionEmoji,
+  DeliverySlaTelemetry,
   InningsSummaryRecord,
   MatchInfo,
   MatchScorecard,
@@ -17,11 +32,19 @@ interface ScoreboardHeroProps {
   balls?: BallEvent[];
   inningsSummaries: InningsSummaryRecord[];
   offlineCachedAt: string | null;
+  isOffline?: boolean;
+  onRetryConnection?: () => void;
   floatingReactions?: FloatingReaction[];
   onSendReaction?: (emoji: ChatReactionEmoji) => void;
   monteCarlo?: MonteCarloForecast | null;
   compact?: boolean;
   onToggleCompact?: () => void;
+  sfxEnabled?: boolean;
+  onToggleSfx?: () => void;
+  onShareCard?: () => void;
+  shareFeedback?: string | null;
+  slaTelemetry?: DeliverySlaTelemetry;
+  onOpenSystemModal?: () => void;
 }
 
 const CROWD_REACTIONS: ChatReactionEmoji[] = ["🔥", "🏏", "👏", "😱"];
@@ -32,11 +55,19 @@ export function ScoreboardHero({
   balls = [],
   inningsSummaries,
   offlineCachedAt,
+  isOffline = false,
+  onRetryConnection,
   floatingReactions = [],
   onSendReaction,
   monteCarlo,
   compact = false,
   onToggleCompact,
+  sfxEnabled = false,
+  onToggleSfx,
+  onShareCard,
+  shareFeedback = null,
+  slaTelemetry,
+  onOpenSystemModal,
 }: ScoreboardHeroProps) {
   const activeInn =
     scorecard.innings.find((i) => i.innings === scorecard.currentInnings) ??
@@ -64,17 +95,47 @@ export function ScoreboardHero({
     return "surface-elevated text-slate-200";
   };
 
+  const showOfflineBanner = isOffline || Boolean(offlineCachedAt);
+  const offlineTimeLabel = offlineCachedAt
+    ? new Date(offlineCachedAt).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })
+    : "cached snapshot";
+
+  const slaBadgeText = slaTelemetry
+    ? slaTelemetry.p50Ms !== null
+      ? `SLA P50 ${slaTelemetry.p50Ms}ms · P95 ${slaTelemetry.p95Ms ?? slaTelemetry.p50Ms}ms · ${slaTelemetry.sequenceGaps} Gaps`
+      : slaTelemetry.rttMs !== null
+        ? `RTT ${slaTelemetry.rttMs}ms · ${slaTelemetry.sequenceGaps} Gaps`
+        : `${slaTelemetry.sequenceGaps} Gaps · #${scorecard.latestSeq}`
+    : null;
+
   if (compact) {
     return (
       <section aria-label="Compact live match scoreboard" className="shrink-0 space-y-1.5">
-        {offlineCachedAt && (
+        {showOfflineBanner && (
           <div
             role="status"
-            className="flex items-center justify-between rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[10px] text-amber-200"
+            aria-live="polite"
+            className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-medium text-amber-200"
           >
-            <span>
-              Offline · Cached at {new Date(offlineCachedAt).toLocaleTimeString()}
+            <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+              <WifiOff className="h-3 w-3 shrink-0 text-amber-300" />
+              <span className="truncate">
+                Offline PWA Scorecard · Cached #{scorecard.latestSeq} ({offlineTimeLabel})
+              </span>
             </span>
+            {onRetryConnection && (
+              <button
+                type="button"
+                onClick={onRetryConnection}
+                className="shrink-0 rounded bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/35"
+              >
+                Retry
+              </button>
+            )}
           </div>
         )}
 
@@ -118,18 +179,49 @@ export function ScoreboardHero({
             )}
           </div>
 
-          {onToggleCompact && (
-            <button
-              type="button"
-              onClick={onToggleCompact}
-              aria-expanded={false}
-              aria-label="Expand full scoreboard and match details"
-              className="surface-elevated inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold text-emerald-400 transition hover:border-emerald-500/40"
-            >
-              <span>More</span>
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-1">
+            {onToggleSfx && (
+              <button
+                type="button"
+                onClick={onToggleSfx}
+                aria-pressed={sfxEnabled}
+                aria-label={sfxEnabled ? "Mute cricket sound effects" : "Enable cricket sound effects"}
+                title={sfxEnabled ? "Cricket Audio SFX ON" : "Cricket Audio SFX OFF"}
+                className={`surface-elevated inline-flex h-8 w-8 items-center justify-center rounded-lg transition hover:border-emerald-500/40 ${
+                  sfxEnabled ? "text-emerald-400" : "text-muted-token"
+                }`}
+              >
+                {sfxEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              </button>
+            )}
+            {onShareCard && (
+              <button
+                type="button"
+                onClick={onShareCard}
+                aria-label="Share live match scorecard"
+                title="One-tap Share Match Card"
+                className="surface-elevated inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-token transition hover:border-emerald-500/40 hover:text-emerald-400"
+              >
+                {shareFeedback ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Share2 className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
+            {onToggleCompact && (
+              <button
+                type="button"
+                onClick={onToggleCompact}
+                aria-expanded={false}
+                aria-label="Expand full scoreboard and match details"
+                className="surface-elevated inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-emerald-400 transition hover:border-emerald-500/40"
+              >
+                <span>More</span>
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </section>
     );
@@ -137,15 +229,29 @@ export function ScoreboardHero({
 
   return (
     <section aria-label="Live match scoreboard" className="space-y-3">
-      {offlineCachedAt && (
+      {showOfflineBanner && (
         <div
           role="status"
-          className="flex items-center justify-between rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs text-amber-200 shadow-sm"
         >
-          <span>
-            Offline PWA Mode · Viewing cached scorecard from{" "}
-            {new Date(offlineCachedAt).toLocaleTimeString()}
-          </span>
+          <div className="flex items-center gap-2">
+            <WifiOff className="h-4 w-4 shrink-0 text-amber-300" />
+            <span>
+              <strong>Offline PWA Scorecard Mode</strong> · Viewing cached match (#{scorecard.latestSeq}, synced{" "}
+              {offlineTimeLabel}). Card &amp; Ball-by-Ball work completely offline.
+            </span>
+          </div>
+          {onRetryConnection && (
+            <button
+              type="button"
+              onClick={onRetryConnection}
+              className="inline-flex items-center gap-1 rounded-lg bg-amber-500/25 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-500/35"
+            >
+              <RefreshCw className="h-3 w-3" />
+              <span>Retry Live</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -183,7 +289,7 @@ export function ScoreboardHero({
         {/* Match Title & Meta */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/70 pb-3">
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-emerald-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-emerald-400">
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider">
                 <Zap className="h-3 w-3" />
                 {match?.isAlwaysLive ? "Always Live" : "Live"}
@@ -191,6 +297,17 @@ export function ScoreboardHero({
               <span className="text-muted-token">
                 {match?.series ?? "Krikbuzz Series"} · Cycle #{scorecard.matchCycle}
               </span>
+              {slaBadgeText && (
+                <button
+                  type="button"
+                  onClick={onOpenSystemModal}
+                  title="Real-Time Delivery SLA & Zero-Gap Sequence Monitor (Click for P50/P95/Max Telemetry)"
+                  className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-300 transition hover:border-emerald-500/50"
+                >
+                  <Activity className="h-2.5 w-2.5" />
+                  <span>{slaBadgeText}</span>
+                </button>
+              )}
             </div>
             <h1 className="mt-1 text-base font-bold tracking-tight sm:text-lg">
               {scorecard.teamA} vs {scorecard.teamB}
@@ -200,7 +317,43 @@ export function ScoreboardHero({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 text-right">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 text-right sm:gap-2">
+            {onToggleSfx && (
+              <button
+                type="button"
+                onClick={onToggleSfx}
+                aria-pressed={sfxEnabled}
+                aria-label={sfxEnabled ? "Mute cricket sound effects" : "Enable cricket sound effects"}
+                title={sfxEnabled ? "Zero-Byte Cricket Audio SFX ON (Click to mute)" : "Enable Zero-Byte Cricket Sound Effects"}
+                className={`surface-elevated inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold transition hover:border-emerald-500/40 ${
+                  sfxEnabled ? "text-emerald-400" : "text-muted-token"
+                }`}
+              >
+                {sfxEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">{sfxEnabled ? "SFX On" : "SFX"}</span>
+              </button>
+            )}
+            {onShareCard && (
+              <button
+                type="button"
+                onClick={onShareCard}
+                aria-label="Share match scorecard"
+                title="One-tap Share Match Scorecard & Rank"
+                className="surface-elevated inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold text-emerald-400 transition hover:border-emerald-500/40"
+              >
+                {shareFeedback ? (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>{shareFeedback}</span>
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span>Share</span>
+                  </>
+                )}
+              </button>
+            )}
             {onToggleCompact && (
               <button
                 type="button"

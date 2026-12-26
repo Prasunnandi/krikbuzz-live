@@ -1,4 +1,4 @@
-const CACHE_NAME = "krikbuzz-live-v3";
+const CACHE_NAME = "krikbuzz-live-v5";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
@@ -8,10 +8,31 @@ const APP_SHELL = [
   "/icon-maskable-512.png",
 ];
 
+async function preCacheAppShell() {
+  const cache = await caches.open(CACHE_NAME);
+  await cache.addAll(APP_SHELL).catch(() => {});
+  try {
+    const res = await fetch("/", { cache: "no-store" });
+    if (res.ok) {
+      await cache.put("/", res.clone());
+      const html = await res.text();
+      const assetUrls = new Set();
+      const regex = /["'](\/assets\/[^"']+\.(?:js|css))["']/g;
+      let match;
+      while ((match = regex.exec(html)) !== null) {
+        assetUrls.add(match[1]);
+      }
+      if (assetUrls.size > 0) {
+        await cache.addAll(Array.from(assetUrls)).catch(() => {});
+      }
+    }
+  } catch {
+    // Ignore pre-cache fetch failures
+  }
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {})
-  );
+  event.waitUntil(preCacheAppShell());
   self.skipWaiting();
 });
 
@@ -59,7 +80,11 @@ self.addEventListener("fetch", (event) => {
       .catch(async () => {
         const cached = await caches.match(event.request);
         if (cached) return cached;
-        const rootCached = await caches.match("/");
+        if (event.request.mode === "navigate") {
+          const shell = await caches.match("/", { ignoreSearch: true });
+          if (shell) return shell;
+        }
+        const rootCached = await caches.match("/", { ignoreSearch: true });
         if (rootCached) return rootCached;
         return new Response("Offline — cached scorecard is available in the app.", {
           status: 503,

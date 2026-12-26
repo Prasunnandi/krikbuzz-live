@@ -165,9 +165,16 @@ export class RelayHub extends DurableObject<Env> {
         since?: number;
         emoji?: string;
         sender?: string;
+        clientTs?: number;
       };
       if (parsed.type === "ping") {
-        ws.send(JSON.stringify({ type: "pong", ts: Date.now() }));
+        ws.send(
+          JSON.stringify({
+            type: "pong",
+            ts: Date.now(),
+            ...(typeof parsed.clientTs === "number" ? { clientTs: parsed.clientTs } : {}),
+          })
+        );
         return;
       }
       const att = (ws.deserializeAttachment() as RelayWsAttachment | null) ?? {

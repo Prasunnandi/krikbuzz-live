@@ -865,7 +865,7 @@ export class MatchHub extends DurableObject<Env> {
     this.scorecardCache = null;
 
     // 2. Broadcast immediately (<50ms fan-out, never blocked by LLM)
-    this.broadcast(ball);
+    this.broadcast({ ...ball, serverEmittedAtMs: Date.now() });
 
     // 3. Rebuild updated scorecard & settle predictions / innings summary if transitions occurred
     const updatedScorecard = this.getScorecard();
@@ -1450,9 +1450,16 @@ export class MatchHub extends DurableObject<Env> {
         since?: number;
         emoji?: string;
         sender?: string;
+        clientTs?: number;
       };
       if (parsed.type === "ping") {
-        ws.send(JSON.stringify({ type: "pong", ts: Date.now() }));
+        ws.send(
+          JSON.stringify({
+            type: "pong",
+            ts: Date.now(),
+            ...(typeof parsed.clientTs === "number" ? { clientTs: parsed.clientTs } : {}),
+          })
+        );
         return;
       }
       if (

@@ -76,6 +76,7 @@ export interface BallEvent {
   aiCommentary: boolean;
   prevHash?: string;
   ballHash?: string;
+  serverEmittedAtMs?: number;
   createdAt: string;
 }
 
@@ -284,4 +285,18 @@ export type WsServerMessage =
   | { type: "innings_summary"; summary: InningsSummaryRecord }
   | { type: "match_reset"; matchCycle: number; teamA: string; teamB: string }
   | { type: "sync_complete"; latestSeq: number; replayed: number }
-  | { type: "pong"; ts: number };
+  | { type: "pong"; ts: number; clientTs?: number };
+
+export interface DeliverySlaTelemetry {
+  p50Ms: number | null;
+  p95Ms: number | null;
+  maxMs: number | null;
+  lastMs: number | null;
+  rttMs: number | null;
+  samples: number[];
+  liveFrames: number;
+  replayedFrames: number;
+  sequenceGaps: number;
+  outOfOrderFrames: number;
+  duplicateFramesDropped: number;
+}

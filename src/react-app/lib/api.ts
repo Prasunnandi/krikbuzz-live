@@ -87,11 +87,47 @@ export function loadOfflineSnapshot(matchId: string): MatchSnapshotPayload | nul
   }
 }
 
+const OFFLINE_MATCHES_KEY = "krikbuzz_offline_matches_v1";
+
+export function saveOfflineMatches(matches: MatchInfo[]): void {
+  try {
+    if (matches.length > 0) {
+      localStorage.setItem(OFFLINE_MATCHES_KEY, JSON.stringify(matches));
+    }
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadOfflineMatches(): MatchInfo[] {
+  try {
+    const raw = localStorage.getItem(OFFLINE_MATCHES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as MatchInfo[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+    const fallback: MatchInfo[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith("krikbuzz_offline_") && key !== OFFLINE_MATCHES_KEY) {
+        const snapRaw = localStorage.getItem(key);
+        if (snapRaw) {
+          const snap = JSON.parse(snapRaw) as MatchSnapshotPayload;
+          if (snap?.match?.id) fallback.push(snap.match);
+        }
+      }
+    }
+    return fallback;
+  } catch {
+    return [];
+  }
+}
+
 async function requestJson<T>(
   path: string,
-  options: RequestInit & { token?: string | null } = {}
+  options: RequestInit & { token?: string | null; timeoutMs?: number } = {}
 ): Promise<T> {
-  const { token, headers, ...rest } = options;
+  const { token, headers, timeoutMs, ...rest } = options;
   const reqHeaders = new Headers(headers);
   if (!reqHeaders.has("Content-Type") && rest.body) {
     reqHeaders.set("Content-Type", "application/json");
@@ -100,7 +136,21 @@ async function requestJson<T>(
     reqHeaders.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetch(path, { ...rest, headers: reqHeaders });
+  let controller: AbortController | null = null;
+  let timerId: number | null = null;
+  let signal = rest.signal;
+  if (!signal && timeoutMs && timeoutMs > 0) {
+    controller = new AbortController();
+    signal = controller.signal;
+    timerId = window.setTimeout(() => controller?.abort(), timeoutMs);
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(path, { ...rest, headers: reqHeaders, signal });
+  } finally {
+    if (timerId !== null) window.clearTimeout(timerId);
+  }
   const text = await res.text();
   let data: Record<string, unknown> = {};
   try {
@@ -139,10 +189,12 @@ export const api = {
 
   me: (token: string) => requestJson<{ user: PublicUser }>("/api/auth/me", { token }),
 
-  listMatches: () => requestJson<{ matches: MatchInfo[] }>("/api/matches"),
+  listMatches: () => requestJson<{ matches: MatchInfo[] }>("/api/matches", { timeoutMs: 4500 }),
 
   getMatchSnapshot: (matchId: string) =>
-    requestJson<MatchSnapshotPayload>(`/api/matches/${encodeURIComponent(matchId)}`),
+    requestJson<MatchSnapshotPayload>(`/api/matches/${encodeURIComponent(matchId)}`, {
+      timeoutMs: 5000,
+    }),
 
   getBallsSince: (matchId: string, since: number) =>
     requestJson<{ balls: BallEvent[] }>(

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Activity, Cpu, Gauge, Lock, RefreshCw, ShieldCheck, Sparkles, Wifi, X } from "lucide-react";
+import type { DeliverySlaTelemetry } from "../../shared/types.ts";
 import type { ConnectionState, LedgerIntegrityStatus } from "../hooks/useMatchSocket.ts";
 import { api } from "../lib/api.ts";
 
@@ -11,6 +12,8 @@ interface SystemInspectorModalProps {
   connectionState: ConnectionState;
   replayedCount: number;
   ledgerStatus?: LedgerIntegrityStatus;
+  slaTelemetry?: DeliverySlaTelemetry;
+  offlineCachedAt?: string | null;
 }
 
 type SystemPayload = Awaited<ReturnType<typeof api.getSystemDiagnostics>>;
@@ -43,6 +46,8 @@ export function SystemInspectorModal({
   connectionState,
   replayedCount,
   ledgerStatus,
+  slaTelemetry,
+  offlineCachedAt,
 }: SystemInspectorModalProps) {
   const [data, setData] = useState<SystemPayload | null>(null);
   const [loading, setLoading] = useState(false);
@@ -257,7 +262,93 @@ export function SystemInspectorModal({
         )}
 
         <div className="mt-4 space-y-4 text-xs">
-          {/* Sharded Edge WebSocket Topology */}
+          {/* Real-Time Delivery SLA & Zero-Gap Sequence Monitor */}
+          {slaTelemetry && (
+            <div className="surface-elevated rounded-xl p-3.5">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-emerald-400">
+                  <Activity className="h-3.5 w-3.5" />
+                  <span>Real-Time Delivery SLA &amp; Zero-Gap Monitor</span>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    slaTelemetry.sequenceGaps === 0 && slaTelemetry.outOfOrderFrames === 0
+                      ? "bg-emerald-500/15 text-emerald-400"
+                      : "bg-amber-500/15 text-amber-300"
+                  }`}
+                >
+                  {slaTelemetry.sequenceGaps === 0 && slaTelemetry.outOfOrderFrames === 0
+                    ? "0 Gaps · In-Order Verified"
+                    : `${slaTelemetry.sequenceGaps} Gaps · ${slaTelemetry.outOfOrderFrames} Out-of-Order`}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <div className="surface-card rounded-lg p-2">
+                  <p className="text-[10px] uppercase text-muted-token">P50 Delivery</p>
+                  <p className="mt-0.5 font-extrabold tabular-nums text-emerald-400">
+                    {slaTelemetry.p50Ms !== null ? `${slaTelemetry.p50Ms} ms` : "Waiting ball"}
+                  </p>
+                </div>
+                <div className="surface-card rounded-lg p-2">
+                  <p className="text-[10px] uppercase text-muted-token">P95 / Max</p>
+                  <p className="mt-0.5 font-extrabold tabular-nums">
+                    {slaTelemetry.p95Ms !== null
+                      ? `${slaTelemetry.p95Ms} / ${slaTelemetry.maxMs ?? slaTelemetry.p95Ms} ms`
+                      : "—"}
+                  </p>
+                </div>
+                <div className="surface-card rounded-lg p-2">
+                  <p className="text-[10px] uppercase text-muted-token">WS Calibrated RTT</p>
+                  <p className="mt-0.5 font-extrabold tabular-nums">
+                    {slaTelemetry.rttMs !== null ? `${slaTelemetry.rttMs} ms` : "—"}
+                  </p>
+                </div>
+                <div className="surface-card rounded-lg p-2">
+                  <p className="text-[10px] uppercase text-muted-token">Live / Replayed</p>
+                  <p className="mt-0.5 font-extrabold tabular-nums">
+                    {slaTelemetry.liveFrames} / {slaTelemetry.replayedFrames}
+                  </p>
+                </div>
+                <div className="surface-card rounded-lg p-2">
+                  <p className="text-[10px] uppercase text-muted-token">PWA Offline Cache</p>
+                  <p className="mt-0.5 font-bold text-sky-300">
+                    {offlineCachedAt ? "Active (Offline)" : "Synced Ready"}
+                  </p>
+                </div>
+              </div>
+
+              {slaTelemetry.samples.length > 0 && (
+                <div className="mt-2.5">
+                  <div className="mb-1 flex items-center justify-between text-[10px] text-muted-token tabular-nums">
+                    <span>
+                      Last {slaTelemetry.samples.length} live deliveries (NTP-calibrated clock offset; deduped:{" "}
+                      {slaTelemetry.duplicateFramesDropped})
+                    </span>
+                    <span>Latest: {slaTelemetry.lastMs}ms</span>
+                  </div>
+                  <div className="flex h-7 items-end gap-0.5">
+                    {slaTelemetry.samples.map((ms, idx) => {
+                      const denom = Math.max(40, slaTelemetry.maxMs ?? 100);
+                      const pct = Math.max(14, Math.min(100, (ms / denom) * 100));
+                      return (
+                        <div
+                          key={idx}
+                          title={`${ms} ms`}
+                          className={`flex-1 rounded-t-sm ${
+                            ms > 600 ? "bg-rose-400" : ms > 250 ? "bg-amber-400" : "bg-emerald-400"
+                          }`}
+                          style={{ height: `${pct}%` }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Multi-Tier Sharded Edge WebSocket Topology */}
           <div className="surface-elevated rounded-xl p-3.5">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-emerald-400">

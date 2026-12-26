@@ -850,3 +850,21 @@ export function runMonteCarloMatchSim(
     ],
   };
 }
+
+export function summarizeLatencySla(samples: number[]): {
+  p50Ms: number | null;
+  p95Ms: number | null;
+  maxMs: number | null;
+  lastMs: number | null;
+} {
+  if (samples.length === 0) {
+    return { p50Ms: null, p95Ms: null, maxMs: null, lastMs: null };
+  }
+  const sorted = [...samples].sort((a, b) => a - b);
+  return {
+    p50Ms: pickPercentile(sorted, 0.5),
+    p95Ms: pickPercentile(sorted, 0.95),
+    maxMs: Math.round(sorted[sorted.length - 1]),
+    lastMs: Math.round(samples[samples.length - 1]),
+  };
+}

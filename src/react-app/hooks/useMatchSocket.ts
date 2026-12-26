@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { buildMatchScorecard, computeBallSha256 } from "../../shared/cricket.ts";
+import { buildMatchScorecard, computeBallSha256, summarizeLatencySla } from "../../shared/cricket.ts";
 import type {
   BallEvent,
   ChatMessage,
   ChatReactionEmoji,
+  DeliverySlaTelemetry,
   InningsSummaryRecord,
   LeaderboardEntry,
   MatchInfo,
@@ -41,11 +42,26 @@ export interface LedgerIntegrityStatus {
 
 interface UseMatchSocketOptions {
   matchId: string;
+  onBall?: (ball: BallEvent) => void;
   onWicket?: (ball: BallEvent) => void;
   onOverSettled?: (innings: number, over: number) => void;
 }
 
-export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSocketOptions) {
+const EMPTY_SLA_TELEMETRY: DeliverySlaTelemetry = {
+  p50Ms: null,
+  p95Ms: null,
+  maxMs: null,
+  lastMs: null,
+  rttMs: null,
+  samples: [],
+  liveFrames: 0,
+  replayedFrames: 0,
+  sequenceGaps: 0,
+  outOfOrderFrames: 0,
+  duplicateFramesDropped: 0,
+};
+
+export function useMatchSocket({ matchId, onBall, onWicket, onOverSettled }: UseMatchSocketOptions) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [offlineCachedAt, setOfflineCachedAt] = useState<string | null>(null);
@@ -68,6 +84,7 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
     latestHash: null,
     checkedUpToSeq: 0,
   });
+  const [slaTelemetry, setSlaTelemetry] = useState<DeliverySlaTelemetry>(EMPTY_SLA_TELEMETRY);
 
   const lastSeqRef = useRef(0);
   const ballsRef = useRef<BallEvent[]>([]);
@@ -82,11 +99,38 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
   const suppressReconnectRef = useRef(false);
   const simulatedDropSeqRef = useRef<number | null>(null);
   const connectFnRef = useRef<(() => void) | null>(null);
+  const onBallRef = useRef(onBall);
   const onWicketRef = useRef(onWicket);
   const onOverSettledRef = useRef(onOverSettled);
 
+  const syncCompletedRef = useRef(false);
+  const slaSamplesRef = useRef<number[]>([]);
+  const rttMsRef = useRef<number | null>(null);
+  const clockOffsetMsRef = useRef(0);
+  const hasClockCalRef = useRef(false);
+  const liveFramesRef = useRef(0);
+  const replayedFramesRef = useRef(0);
+  const sequenceGapsRef = useRef(0);
+  const outOfOrderRef = useRef(0);
+  const duplicateDroppedRef = useRef(0);
+
+  onBallRef.current = onBall;
   onWicketRef.current = onWicket;
   onOverSettledRef.current = onOverSettled;
+
+  const publishSla = useCallback(() => {
+    const summary = summarizeLatencySla(slaSamplesRef.current);
+    setSlaTelemetry({
+      ...summary,
+      rttMs: rttMsRef.current,
+      samples: [...slaSamplesRef.current],
+      liveFrames: liveFramesRef.current,
+      replayedFrames: replayedFramesRef.current,
+      sequenceGaps: sequenceGapsRef.current,
+      outOfOrderFrames: outOfOrderRef.current,
+      duplicateFramesDropped: duplicateDroppedRef.current,
+    });
+  }, []);
 
   const persistCurrentCache = useCallback(
     (nextScorecard: MatchScorecard, nextBalls: BallEvent[]) => {
@@ -151,22 +195,45 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     setError(null);
     setReplayedCount(0);
     setReplayBanner(null);
     setIsSimulatingDrop(false);
     suppressReconnectRef.current = false;
     simulatedDropSeqRef.current = null;
-    setBalls([]);
-    ballsRef.current = [];
-    lastSeqRef.current = 0;
-    setLastSeq(0);
+    syncCompletedRef.current = false;
+    slaSamplesRef.current = [];
+    rttMsRef.current = null;
+    hasClockCalRef.current = false;
+    liveFramesRef.current = 0;
+    replayedFramesRef.current = 0;
+    sequenceGapsRef.current = 0;
+    outOfOrderRef.current = 0;
+    duplicateDroppedRef.current = 0;
+    setSlaTelemetry(EMPTY_SLA_TELEMETRY);
 
+    // Instant cold-boot offline hydration from localStorage before hitting the network
+    const preCached = loadOfflineSnapshot(matchId);
+    if (preCached) {
+      applySnapshot(preCached, typeof navigator !== "undefined" && !navigator.onLine);
+      setLoading(false);
+    } else {
+      setLoading(true);
+      setBalls([]);
+      ballsRef.current = [];
+      lastSeqRef.current = 0;
+      setLastSeq(0);
+    }
+
+    let pingIntervalId: number | null = null;
     const clearTimer = () => {
       if (reconnectTimerRef.current !== null) {
         window.clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
+      }
+      if (pingIntervalId !== null) {
+        window.clearInterval(pingIntervalId);
+        pingIntervalId = null;
       }
     };
 
@@ -174,6 +241,7 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
       if (!active || suppressReconnectRef.current) return;
       if (!navigator.onLine) {
         setConnectionState("offline");
+        setOfflineCachedAt((prev) => prev ?? new Date().toISOString());
         return;
       }
       clearTimer();
@@ -182,15 +250,24 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
       const since = lastSeqRef.current;
       const wsUrl = `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}&shard=auto`;
       setConnectionState(since > 0 ? "reconnecting" : "connecting");
+      syncCompletedRef.current = false;
 
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
+
+      const sendCalibratedPing = () => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "ping", clientTs: Date.now() }));
+        }
+      };
 
       ws.onopen = () => {
         if (!active) return;
         retryAttemptRef.current = 0;
         setConnectionState("live");
         setOfflineCachedAt(null);
+        sendCalibratedPing();
+        pingIntervalId = window.setInterval(sendCalibratedPing, 15_000);
       };
 
       ws.onmessage = (event) => {
@@ -202,8 +279,21 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
           return;
         }
 
+        if (msg.type === "pong") {
+          if (typeof msg.clientTs === "number") {
+            const now = Date.now();
+            const rtt = Math.max(1, Math.round(now - msg.clientTs));
+            rttMsRef.current = rtt;
+            clockOffsetMsRef.current = msg.ts - (msg.clientTs + rtt / 2);
+            hasClockCalRef.current = true;
+            publishSla();
+          }
+          return;
+        }
+
         if (msg.type === "ball") {
           const prevCycle = scorecardRef.current?.matchCycle ?? msg.matchCycle;
+          const prevHighest = lastSeqRef.current;
           let currentList = ballsRef.current;
           if (msg.matchCycle !== prevCycle) {
             currentList = [];
@@ -211,8 +301,34 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
             setInningsSummaries([]);
           }
           if (currentList.some((b) => b.seq === msg.seq)) {
+            duplicateDroppedRef.current += 1;
+            publishSla();
             return;
           }
+
+          const isReplayFrame = !syncCompletedRef.current && typeof msg.serverEmittedAtMs !== "number";
+          if (isReplayFrame) {
+            replayedFramesRef.current += 1;
+          } else {
+            liveFramesRef.current += 1;
+            if (prevHighest > 0 && msg.seq > prevHighest + 1) {
+              sequenceGapsRef.current += msg.seq - prevHighest - 1;
+            } else if (msg.seq < prevHighest) {
+              outOfOrderRef.current += 1;
+            }
+            if (typeof msg.serverEmittedAtMs === "number") {
+              const now = Date.now();
+              const estimatedEmitClientClock = hasClockCalRef.current
+                ? msg.serverEmittedAtMs - clockOffsetMsRef.current
+                : msg.serverEmittedAtMs;
+              const deliveryMs = Math.max(
+                1,
+                Math.min(5000, Math.round(now - estimatedEmitClientClock))
+              );
+              slaSamplesRef.current = [...slaSamplesRef.current.slice(-39), deliveryMs];
+            }
+          }
+
           const updatedBalls = [...currentList, msg].sort((a, b) => a.seq - b.seq);
           ballsRef.current = updatedBalls;
           lastSeqRef.current = Math.max(lastSeqRef.current, msg.seq);
@@ -233,7 +349,11 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
           scorecardRef.current = nextScorecard;
           setScorecard(nextScorecard);
           persistCurrentCache(nextScorecard, updatedBalls);
+          publishSla();
 
+          if (!isReplayFrame && onBallRef.current) {
+            onBallRef.current(msg);
+          }
           if (msg.isWicket && onWicketRef.current) {
             onWicketRef.current(msg);
           }
@@ -287,6 +407,7 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
           setInningsSummaries([]);
           void refreshSnapshot();
         } else if (msg.type === "sync_complete") {
+          syncCompletedRef.current = true;
           setConnectionState("live");
           if (msg.replayed > 0) {
             setReplayedCount(msg.replayed);
@@ -307,11 +428,13 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
             lastSeqRef.current = msg.latestSeq;
             setLastSeq(msg.latestSeq);
           }
+          publishSla();
         }
       };
 
       ws.onclose = () => {
         if (!active) return;
+        clearTimer();
         wsRef.current = null;
         if (suppressReconnectRef.current) {
           setConnectionState("offline");
@@ -319,6 +442,7 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
         }
         if (!navigator.onLine) {
           setConnectionState("offline");
+          setOfflineCachedAt((prev) => prev ?? new Date().toISOString());
           return;
         }
         setConnectionState("reconnecting");
@@ -343,17 +467,31 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
 
     const handleOffline = () => {
       if (!active) return;
+      clearTimer();
+      if (wsRef.current) {
+        try {
+          wsRef.current.close();
+        } catch {
+          // ignore
+        }
+        wsRef.current = null;
+      }
       setConnectionState("offline");
+      setOfflineCachedAt((prev) => prev ?? new Date().toISOString());
     };
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
 
-    void refreshSnapshot().then((snap) => {
-      if (active && snap) {
-        connectWs();
-      }
-    });
+    if (typeof navigator !== "undefined" && !navigator.onLine && preCached) {
+      setConnectionState("offline");
+    } else {
+      void refreshSnapshot().then((snap) => {
+        if (active && snap && (typeof navigator === "undefined" || navigator.onLine)) {
+          connectWs();
+        }
+      });
+    }
 
     return () => {
       active = false;
@@ -366,7 +504,7 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
         wsRef.current = null;
       }
     };
-  }, [matchId, persistCurrentCache, refreshSnapshot]);
+  }, [applySnapshot, matchId, persistCurrentCache, publishSla, refreshSnapshot]);
 
   const reconnectNow = useCallback(() => {
     if (suppressReconnectRef.current) return;
@@ -469,6 +607,7 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
     dropCountdownSec,
     replayBanner,
     ledgerStatus,
+    slaTelemetry,
     dismissReplayBanner: () => setReplayBanner(null),
     simulateNetworkDrop,
     sendReaction,

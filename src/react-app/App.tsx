@@ -25,13 +25,22 @@ import { ScoreboardHero } from "./components/ScoreboardHero.tsx";
 import { SystemInspectorModal } from "./components/SystemInspectorModal.tsx";
 import { useMatchSocket } from "./hooks/useMatchSocket.ts";
 import { usePwaInstall } from "./hooks/usePwaInstall.ts";
-import { api, loadStoredAuth, saveStoredAuth } from "./lib/api.ts";
+import {
+  api,
+  loadOfflineMatches,
+  loadStoredAuth,
+  saveOfflineMatches,
+  saveStoredAuth,
+} from "./lib/api.ts";
+import { playBallSfx, playSfxTogglePing } from "./lib/cricketSfx.ts";
+import { shareMatchCard } from "./lib/shareCard.ts";
 
 type MobileTab = "live" | "scorecard" | "predict" | "chat" | "ask";
 type LeftDesktopTab = "live" | "scorecard" | "admin";
 type RightDesktopTab = "predict" | "chat" | "ask";
 
 const WICKET_ALERTS_KEY = "krikbuzz_wicket_alerts_v1";
+const SFX_KEY = "krikbuzz_sfx_v1";
 
 function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -53,7 +62,7 @@ export function App() {
     }
     return "landing";
   });
-  const [matches, setMatches] = useState<MatchInfo[]>([]);
+  const [matches, setMatches] = useState<MatchInfo[]>(() => loadOfflineMatches());
   const [selectedMatchId, setSelectedMatchId] = useState<string>(() => {
     if (typeof window !== "undefined") {
       const m = new URLSearchParams(window.location.search).get("match");
@@ -66,6 +75,11 @@ export function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [systemModalOpen, setSystemModalOpen] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [sfxEnabled, setSfxEnabled] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem(SFX_KEY) === "1";
+  });
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [wicketAlertsEnabled, setWicketAlertsEnabled] = useState(() => {
     if (typeof window === "undefined") return false;
     return (
@@ -118,11 +132,24 @@ export function App() {
   }, [token]);
 
   useEffect(() => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
     api
       .listMatches()
-      .then((res) => setMatches(res.matches))
+      .then((res) => {
+        setMatches(res.matches);
+        saveOfflineMatches(res.matches);
+      })
       .catch(() => {});
   }, [selectedMatchId]);
+
+  const handleLiveBall = useCallback(
+    (ball: BallEvent) => {
+      if (sfxEnabled) {
+        playBallSfx(ball);
+      }
+    },
+    [sfxEnabled]
+  );
 
   const handleWicket = useCallback(
     (ball: BallEvent) => {
@@ -173,6 +200,7 @@ export function App() {
     dropCountdownSec,
     replayBanner,
     ledgerStatus,
+    slaTelemetry,
     dismissReplayBanner,
     simulateNetworkDrop,
     sendReaction,
@@ -180,9 +208,41 @@ export function App() {
     reconnectNow,
   } = useMatchSocket({
     matchId: selectedMatchId,
+    onBall: handleLiveBall,
     onWicket: handleWicket,
     onOverSettled: handleOverSettled,
   });
+
+  const handleToggleSfx = () => {
+    const next = !sfxEnabled;
+    setSfxEnabled(next);
+    if (next) {
+      localStorage.setItem(SFX_KEY, "1");
+      playSfxTogglePing();
+    } else {
+      localStorage.removeItem(SFX_KEY);
+    }
+  };
+
+  const handleShareCard = async () => {
+    if (!scorecard) return;
+    const shareUrl = `${window.location.origin}/?view=live&match=${encodeURIComponent(selectedMatchId)}`;
+    const userRank = user ? leaderboard.find((e) => e.userId === user.id) ?? null : null;
+    try {
+      const res = await shareMatchCard(scorecard, match, shareUrl, userRank);
+      const badge = res.method === "clipboard" ? "Copied!" : "Shared!";
+      setShareFeedback(badge);
+      window.setTimeout(() => setShareFeedback(null), 2500);
+      showWicketToast(
+        res.method === "clipboard"
+          ? "Live match scorecard card copied to clipboard!"
+          : "Live match scorecard card shared!",
+        3000
+      );
+    } catch {
+      // Ignore native share cancel
+    }
+  };
 
   const monteCarlo = useMemo(
     () => (scorecard ? runMonteCarloMatchSim(scorecard, 1500) : null),
@@ -499,6 +559,10 @@ export function App() {
               balls={balls}
               inningsSummaries={inningsSummaries}
               offlineCachedAt={offlineCachedAt}
+              isOffline={connectionState === "offline"}
+              onRetryConnection={() => {
+                void refreshSnapshot().then(() => reconnectNow());
+              }}
               floatingReactions={floatingReactions}
               onSendReaction={(emoji) => sendReaction(emoji, user?.name ?? "Fan")}
               monteCarlo={monteCarlo}
@@ -514,6 +578,12 @@ export function App() {
                       }
                     }
               }
+              sfxEnabled={sfxEnabled}
+              onToggleSfx={handleToggleSfx}
+              onShareCard={() => void handleShareCard()}
+              shareFeedback={shareFeedback}
+              slaTelemetry={slaTelemetry}
+              onOpenSystemModal={() => setSystemModalOpen(true)}
             />
 
             {/* Desktop Bento Split (lg+) */}
@@ -769,6 +839,8 @@ export function App() {
         connectionState={connectionState}
         replayedCount={replayedCount}
         ledgerStatus={ledgerStatus}
+        slaTelemetry={slaTelemetry}
+        offlineCachedAt={offlineCachedAt}
       />
       {installModal}
     </motion.div>
