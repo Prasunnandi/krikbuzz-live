@@ -397,7 +397,7 @@ export function App() {
       {/* Mobile Sticky Bottom Navigation */}
       <nav
         aria-label="Mobile sections"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800/80 bg-[#070B14]/95 px-2 py-1.5 backdrop-blur-md lg:hidden"
+        className="header-glass fixed inset-x-0 bottom-0 z-40 border-t px-2 py-1.5 backdrop-blur-md lg:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
           {(

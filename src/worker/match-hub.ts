@@ -420,7 +420,9 @@ export class MatchHub extends DurableObject<Env> {
 
   private startNewCycle(): void {
     this.matchCycle += 1;
-    this.fixtureIndex = (this.fixtureIndex + 1) % FIXTURE_PRESETS.length;
+    if (this.isAlwaysLive) {
+      this.fixtureIndex = (this.fixtureIndex + 1) % FIXTURE_PRESETS.length;
+    }
     const preset = getFixturePreset(this.fixtureIndex);
     this.teamA = preset.teamA.name;
     this.teamB = preset.teamB.name;

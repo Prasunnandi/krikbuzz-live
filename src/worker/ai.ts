@@ -72,7 +72,33 @@ async function callGemini(
   maxTokens = 160,
   temperature = 0.2
 ): Promise<string | null> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  // Support both Google Interactions API keys (`AQ....`) and standard AIza keys
+  if (apiKey.startsWith("AQ.")) {
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        model: "gemini-3.5-flash-lite",
+        input: `${system}\n\n${user}`,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      steps?: Array<{
+        type?: string;
+        content?: Array<{ type?: string; text?: string }>;
+      }>;
+    };
+    const modelStep = data.steps?.find((s) => s.type === "model_output");
+    const textPart = modelStep?.content?.find((c) => typeof c.text === "string");
+    return textPart?.text?.trim() ?? null;
+  }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -140,27 +166,11 @@ async function runPromptWithFallback(
   const temperature = options.temperature ?? 0.2;
 
   try {
-    if (env.GEMINI_API_KEY) {
-      const out = await callGemini(env.GEMINI_API_KEY, system, user, maxTokens, temperature);
-      if (out) return out;
-    }
     if (env.GROQ_API_KEY) {
       const out = await callOpenAiCompatible(
         "https://api.groq.com/openai/v1/chat/completions",
         env.GROQ_API_KEY,
         "llama-3.1-8b-instant",
-        system,
-        user,
-        maxTokens,
-        temperature
-      );
-      if (out) return out;
-    }
-    if (env.OPENROUTER_API_KEY) {
-      const out = await callOpenAiCompatible(
-        "https://openrouter.ai/api/v1/chat/completions",
-        env.OPENROUTER_API_KEY,
-        "meta-llama/llama-3.1-8b-instruct:free",
         system,
         user,
         maxTokens,
@@ -187,6 +197,22 @@ async function runPromptWithFallback(
         temperature
       );
       if (llama70b) return llama70b;
+    }
+    if (env.GEMINI_API_KEY) {
+      const out = await callGemini(env.GEMINI_API_KEY, system, user, maxTokens, temperature);
+      if (out) return out;
+    }
+    if (env.OPENROUTER_API_KEY) {
+      const out = await callOpenAiCompatible(
+        "https://openrouter.ai/api/v1/chat/completions",
+        env.OPENROUTER_API_KEY,
+        "meta-llama/llama-3.1-8b-instruct:free",
+        system,
+        user,
+        maxTokens,
+        temperature
+      );
+      if (out) return out;
     }
   } catch {
     return null;
