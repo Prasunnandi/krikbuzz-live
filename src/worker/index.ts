@@ -53,6 +53,7 @@ app.use("/api/*", async (c, next) => {
 
 const lastConfiguredAt = new Map<string, number>();
 const matchMetaCache = new Map<string, { match: MatchInfo; expiresAt: number }>();
+let matchesSummaryCache: { matches: MatchInfo[]; expiresAt: number } | null = null;
 
 async function getMatchCached(db: D1Database, matchId: string): Promise<MatchInfo | null> {
   const now = Date.now();
@@ -164,8 +165,12 @@ app.get("/api/auth/me", authMiddleware, (c) => {
 
 // 3. Matches & Live Feed Routes
 app.get("/api/matches", async (c) => {
+  const now = Date.now();
+  if (matchesSummaryCache && matchesSummaryCache.expiresAt > now) {
+    return c.json({ matches: matchesSummaryCache.matches });
+  }
   const matches = await listMatches(c.env.DB);
-  const enriched = await Promise.all(
+  const settled = await Promise.allSettled(
     matches.map(async (m) => {
       const stub = await getHubStub(c.env, m);
       const snapshot = await stub.getStateSnapshot();
@@ -211,6 +216,12 @@ app.get("/api/matches", async (c) => {
       } satisfies MatchInfo;
     })
   );
+  const enriched = settled.map((res, idx) =>
+    res.status === "fulfilled" ? res.value : matches[idx]
+  );
+  if (settled.every((res) => res.status === "fulfilled")) {
+    matchesSummaryCache = { matches: enriched, expiresAt: now + 3_000 };
+  }
   return c.json({ matches: enriched });
 });
 

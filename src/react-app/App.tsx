@@ -32,8 +32,9 @@ import {
   saveOfflineMatches,
   saveStoredAuth,
 } from "./lib/api.ts";
-import { playBallSfx, playSfxTogglePing } from "./lib/cricketSfx.ts";
+import { playBallSfx, playSfxTogglePing, preloadCricketSfx } from "./lib/cricketSfx.ts";
 import { shareMatchCard } from "./lib/shareCard.ts";
+import { applyDocumentTheme, loadSavedTheme, type ThemeId } from "./lib/themes.ts";
 
 type MobileTab = "live" | "scorecard" | "predict" | "chat" | "ask";
 type LeftDesktopTab = "live" | "scorecard" | "admin";
@@ -74,7 +75,7 @@ export function App() {
   const [token, setToken] = useState<string | null>(() => loadStoredAuth().token);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [systemModalOpen, setSystemModalOpen] = useState(false);
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [theme, setTheme] = useState<ThemeId>(() => loadSavedTheme());
   const [sfxEnabled, setSfxEnabled] = useState(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem(SFX_KEY) === "1";
@@ -111,9 +112,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("light", theme === "light");
-    document.documentElement.classList.toggle("dark", theme === "dark");
+    applyDocumentTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    if (sfxEnabled) {
+      preloadCricketSfx();
+    }
+  }, [sfxEnabled]);
 
   // Verify stored JWT on boot
   useEffect(() => {
@@ -433,7 +439,7 @@ export function App() {
               connectionState={connectionState}
               lastSeq={lastSeq}
               theme={theme}
-              onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              onSelectTheme={setTheme}
               onEnterMatch={handleEnterMatch}
               onInstallApp={() => void pwaInstall.triggerInstall()}
               isAppInstalled={pwaInstall.isInstalled}
@@ -482,7 +488,7 @@ export function App() {
         wicketAlertsEnabled={wicketAlertsEnabled}
         onToggleWicketAlerts={() => void handleToggleWicketAlerts()}
         theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+        onSelectTheme={setTheme}
         onInstallApp={() => void pwaInstall.triggerInstall()}
         isAppInstalled={pwaInstall.isInstalled}
         user={user}

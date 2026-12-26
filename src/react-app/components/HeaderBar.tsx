@@ -6,16 +6,16 @@ import {
   Download,
   LogIn,
   LogOut,
-  Moon,
   Radio,
   RefreshCw,
   Shield,
-  Sun,
   WifiOff,
 } from "lucide-react";
 import type { MatchInfo, PublicUser } from "../../shared/types.ts";
 import type { ConnectionState } from "../hooks/useMatchSocket.ts";
+import type { ThemeId } from "../lib/themes.ts";
 import { BrandLogo } from "./BrandLogo.tsx";
+import { ThemePicker } from "./ThemePicker.tsx";
 
 interface HeaderBarProps {
   matches: MatchInfo[];
@@ -33,8 +33,8 @@ interface HeaderBarProps {
   ledgerVerified?: boolean;
   wicketAlertsEnabled: boolean;
   onToggleWicketAlerts: () => void;
-  theme: "dark" | "light";
-  onToggleTheme: () => void;
+  theme: ThemeId;
+  onSelectTheme: (theme: ThemeId) => void;
   onInstallApp?: () => void;
   isAppInstalled?: boolean;
   user: PublicUser | null;
@@ -59,7 +59,7 @@ export function HeaderBar({
   wicketAlertsEnabled,
   onToggleWicketAlerts,
   theme,
-  onToggleTheme,
+  onSelectTheme,
   onInstallApp,
   isAppInstalled = false,
   user,
@@ -243,14 +243,7 @@ export function HeaderBar({
               {wicketAlertsEnabled ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
             </button>
 
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              className="surface-elevated inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-token transition hover:border-emerald-500/40"
-            >
-              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+            <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
 
             {onInstallApp && (
               <button

@@ -6,12 +6,10 @@ import {
   CheckCircle2,
   Download,
   MessageSquare,
-  Moon,
   Radio,
   RefreshCw,
   ShieldCheck,
   Sparkles,
-  Sun,
   Target,
   Wifi,
   Zap,
@@ -19,7 +17,9 @@ import {
 import { mapShotToSector } from "../../shared/cricket.ts";
 import type { BallEvent, MatchInfo, MatchScorecard } from "../../shared/types.ts";
 import type { ConnectionState } from "../hooks/useMatchSocket.ts";
+import type { ThemeId } from "../lib/themes.ts";
 import { BrandLogo } from "./BrandLogo.tsx";
+import { ThemePicker } from "./ThemePicker.tsx";
 
 interface LandingPageProps {
   matches: MatchInfo[];
@@ -27,8 +27,8 @@ interface LandingPageProps {
   balls: BallEvent[];
   connectionState: ConnectionState;
   lastSeq: number;
-  theme: "dark" | "light";
-  onToggleTheme: () => void;
+  theme: ThemeId;
+  onSelectTheme: (theme: ThemeId) => void;
   onEnterMatch: (matchId?: string, panel?: "live" | "scorecard" | "predict" | "chat" | "ask") => void;
   onInstallApp?: () => void;
   isAppInstalled?: boolean;
@@ -52,7 +52,7 @@ export function LandingPage({
   connectionState,
   lastSeq,
   theme,
-  onToggleTheme,
+  onSelectTheme,
   onEnterMatch,
   onInstallApp,
   isAppInstalled = false,
@@ -133,14 +133,7 @@ export function LandingPage({
                 <span>· #{lastSeq}</span>
               </span>
 
-              <button
-                type="button"
-                onClick={onToggleTheme}
-                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-                className="surface-elevated inline-flex h-9 w-9 items-center justify-center rounded-xl text-muted-token transition hover:border-emerald-500/40"
-              >
-                {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </button>
+              <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
 
               {onInstallApp && (
                 <button

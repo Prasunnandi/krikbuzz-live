@@ -436,6 +436,11 @@ export class MatchHub extends DurableObject<Env> {
       this.scorecardCache = null;
     }
 
+    if (this.isAlwaysLive !== config.isAlwaysLive) {
+      this.isAlwaysLive = config.isAlwaysLive;
+      this.setMeta("is_always_live", this.isAlwaysLive ? "1" : "0");
+    }
+
     if (!config.isAlwaysLive && (this.teamA !== config.teamA || this.teamB !== config.teamB)) {
       this.fixtureIndex = this.resolvePresetIndex(config.matchId);
       this.teamA = config.teamA;
@@ -578,9 +583,12 @@ export class MatchHub extends DurableObject<Env> {
 
   private async fanOutToRelayShards(message: WsServerMessage): Promise<void> {
     if (!this.env.RELAY_HUB) return;
-    const cutoff = Date.now() - 10 * 60_000;
+    const cutoff = Date.now() - 30_000;
     const shards = this.sql
-      .exec<{ shard_id: string }>("SELECT shard_id FROM relay_shards WHERE last_seen_ms > ?", cutoff)
+      .exec<{ shard_id: string }>(
+        "SELECT shard_id FROM relay_shards WHERE last_clients > 0 OR last_seen_ms > ?",
+        cutoff
+      )
       .toArray();
     if (shards.length === 0) {
       this.lastRelaySockets = 0;
@@ -610,6 +618,11 @@ export class MatchHub extends DurableObject<Env> {
             r.value.sockets,
             r.value.shardId
           );
+        } else {
+          this.sql.exec(
+            "UPDATE relay_shards SET last_seen_ms = 0, last_clients = 0 WHERE shard_id = ?",
+            r.value.shardId
+          );
         }
       }
     }
@@ -620,8 +633,8 @@ export class MatchHub extends DurableObject<Env> {
     if (this.ctx.getWebSockets().length > 0 || this.lastRelaySockets > 0) return true;
     const active = this.sql
       .exec<{ c: number }>(
-        "SELECT COUNT(*) AS c FROM relay_shards WHERE last_seen_ms > ?",
-        Date.now() - 180_000
+        "SELECT COUNT(*) AS c FROM relay_shards WHERE last_clients > 0 OR last_seen_ms > ?",
+        Date.now() - 60_000
       )
       .toArray();
     return (active[0]?.c ?? 0) > 0;

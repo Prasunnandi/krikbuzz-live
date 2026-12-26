@@ -1,6 +1,17 @@
 import type { BallEvent } from "../../shared/types.ts";
 
+type SfxKind = "hit" | "four" | "six" | "wicket";
+
+const SFX_PATHS: Record<SfxKind, string> = {
+  hit: "/sfx/hit.wav",
+  four: "/sfx/four.wav",
+  six: "/sfx/six.wav",
+  wicket: "/sfx/wicket.wav",
+};
+
 let sharedAudioCtx: AudioContext | null = null;
+const decodedBuffers = new Map<SfxKind, AudioBuffer>();
+const inflightLoads = new Map<SfxKind, Promise<AudioBuffer | null>>();
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -21,98 +32,104 @@ function getAudioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
-function playTone(
-  ctx: AudioContext,
-  freqStart: number,
-  freqEnd: number,
-  durationSec: number,
-  delaySec: number,
-  gainPeak: number,
-  type: OscillatorType = "triangle"
-) {
-  const start = ctx.currentTime + delaySec;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freqStart, start);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), start + durationSec);
+async function loadSfxBuffer(kind: SfxKind): Promise<AudioBuffer | null> {
+  const cached = decodedBuffers.get(kind);
+  if (cached) return cached;
 
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.linearRampToValueAtTime(gainPeak, start + 0.015);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + durationSec);
+  const existing = inflightLoads.get(kind);
+  if (existing) return existing;
 
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(start);
-  osc.stop(start + durationSec + 0.02);
+  const ctx = getAudioContext();
+  if (!ctx) return null;
+
+  const promise = (async () => {
+    try {
+      const res = await fetch(SFX_PATHS[kind]);
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arr);
+      decodedBuffers.set(kind, decoded);
+      return decoded;
+    } catch {
+      return null;
+    } finally {
+      inflightLoads.delete(kind);
+    }
+  })();
+
+  inflightLoads.set(kind, promise);
+  return promise;
 }
 
-function playCrowdNoiseBurst(ctx: AudioContext, durationSec: number, peakGain: number, centerHz = 950) {
-  const length = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
-  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < length; i++) {
-    data[i] = Math.random() * 2 - 1;
+function playHtmlAudioFallback(kind: SfxKind, volume: number): void {
+  if (typeof Audio === "undefined") return;
+  try {
+    const audio = new Audio(SFX_PATHS[kind]);
+    audio.volume = Math.max(0, Math.min(1, volume));
+    void audio.play().catch(() => {});
+  } catch {
+    // Ignore autoplay blocks
+  }
+}
+
+async function playAcousticSample(kind: SfxKind, volume = 0.85): Promise<void> {
+  const ctx = getAudioContext();
+  if (!ctx) {
+    playHtmlAudioFallback(kind, volume);
+    return;
   }
 
-  const src = ctx.createBufferSource();
-  src.buffer = buffer;
+  const buffer = await loadSfxBuffer(kind);
+  if (!buffer) {
+    playHtmlAudioFallback(kind, volume);
+    return;
+  }
 
-  const filter = ctx.createBiquadFilter();
-  filter.type = "bandpass";
-  filter.frequency.value = centerHz;
-  filter.Q.value = 1.1;
-
-  const gain = ctx.createGain();
-  const now = ctx.currentTime;
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(peakGain, now + 0.04);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
-
-  src.connect(filter);
-  filter.connect(gain);
-  gain.connect(ctx.destination);
-  src.start(now);
+  try {
+    if (ctx.state === "suspended") {
+      await ctx.resume().catch(() => {});
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = Math.max(0, Math.min(1, volume));
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(0);
+  } catch {
+    playHtmlAudioFallback(kind, volume);
+  }
 }
 
-/** Synthesize crisp zero-byte stadium audio cues (no MP3/WAV assets needed). */
+/** Preloads all acoustic stadium SFX WAV buffers so live cues trigger with 0ms lag. */
+export function preloadCricketSfx(): void {
+  void loadSfxBuffer("hit");
+  void loadSfxBuffer("four");
+  void loadSfxBuffer("six");
+  void loadSfxBuffer("wicket");
+}
+
+/** Plays original acoustic cricket stadium sound effects (bat crack, stump scatter, crowd roar). */
 export function playBallSfx(ball: BallEvent): void {
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
   if (ball.isWicket) {
-    // Double stump rattle click + dramatic pitch drop + stadium roar
-    playCrowdNoiseBurst(ctx, 0.22, 0.14, 1500);
-    playTone(ctx, 420, 140, 0.16, 0, 0.16, "square");
-    playTone(ctx, 260, 82, 0.26, 0.07, 0.18, "sawtooth");
+    void playAcousticSample("wicket", 0.9);
     return;
   }
-
   if (ball.runsOffBat >= 6) {
-    // Bat crack + uplifting stadium fanfare chord + crowd swell
-    playCrowdNoiseBurst(ctx, 0.36, 0.12, 1200);
-    playTone(ctx, 523.25, 523.25, 0.14, 0, 0.11, "triangle");
-    playTone(ctx, 659.25, 659.25, 0.14, 0.06, 0.11, "triangle");
-    playTone(ctx, 783.99, 1046.5, 0.26, 0.12, 0.13, "sine");
+    void playAcousticSample("six", 0.9);
     return;
   }
-
   if (ball.runsOffBat === 4) {
-    // Crisp leather-on-willow strike + dual boundary ping
-    playCrowdNoiseBurst(ctx, 0.14, 0.07, 1750);
-    playTone(ctx, 587.33, 659.25, 0.11, 0, 0.1, "triangle");
-    playTone(ctx, 880, 880, 0.16, 0.07, 0.11, "sine");
+    void playAcousticSample("four", 0.82);
     return;
   }
-
-  if (ball.totalRuns > 0) {
-    // Subtle wooden bat tap for singles/doubles
-    playTone(ctx, 320, 180, 0.055, 0, 0.04, "triangle");
+  if (ball.totalRuns > 0 && ball.runsOffBat > 0) {
+    void playAcousticSample("hit", 0.55);
   }
 }
 
+/** Plays a crisp willow bat-on-ball knock confirmation when enabling match audio. */
 export function playSfxTogglePing(): void {
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  playTone(ctx, 587.33, 880, 0.14, 0, 0.09, "sine");
+  preloadCricketSfx();
+  void playAcousticSample("hit", 0.72);
 }

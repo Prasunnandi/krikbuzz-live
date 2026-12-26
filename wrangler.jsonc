@@ -48,11 +48,11 @@
     "binding": "AI"
   },
   "triggers": {
-    "crons": ["* * * * *"]
+    "crons": ["*/5 * * * *"]
   },
   "vars": {
     "APP_NAME": "Krikbuzz Live",
-    "DEMO_BALL_INTERVAL_MS": "2800",
+    "DEMO_BALL_INTERVAL_MS": "2900",
     "DEMO_OVERS_LIMIT": "10"
   }
 }

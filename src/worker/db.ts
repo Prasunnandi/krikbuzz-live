@@ -135,7 +135,7 @@ export async function ensureDatabase(env: Env): Promise<string> {
             "KKR",
             "M. Chinnaswamy Stadium, Bengaluru",
             "live",
-            1,
+            0,
             now
           ),
         db
@@ -156,7 +156,7 @@ export async function ensureDatabase(env: Env): Promise<string> {
             "SA",
             "The Oval, London",
             "live",
-            1,
+            0,
             now
           ),
         db

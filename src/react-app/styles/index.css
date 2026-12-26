@@ -1,7 +1,53 @@
 @import "tailwindcss";
 
 @layer base {
-  :root {
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+    --bg-canvas: #f4f7fb;
+    --bg-surface: #ffffff;
+    --bg-elevated: #f8fafc;
+    --bg-header: rgba(255, 255, 255, 0.94);
+    --border-subtle: rgba(15, 23, 42, 0.12);
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --chat-bubble-bg: #f1f5f9;
+    --chat-bubble-border: rgba(15, 23, 42, 0.1);
+    --accent-solid: #059669;
+    --accent-solid-text: #ffffff;
+  }
+
+  html[data-theme="pavilion"] {
+    color-scheme: light;
+    --bg-canvas: #faf5eb;
+    --bg-surface: #fffdf8;
+    --bg-elevated: #f3ece0;
+    --bg-header: rgba(250, 245, 235, 0.95);
+    --border-subtle: rgba(120, 88, 42, 0.16);
+    --text-primary: #1c1917;
+    --text-secondary: #57534e;
+    --chat-bubble-bg: #f5efe2;
+    --chat-bubble-border: rgba(120, 88, 42, 0.14);
+    --accent-solid: #047857;
+    --accent-solid-text: #ffffff;
+  }
+
+  html[data-theme="skyline"] {
+    color-scheme: light;
+    --bg-canvas: #eff6ff;
+    --bg-surface: #ffffff;
+    --bg-elevated: #e8f1fe;
+    --bg-header: rgba(239, 246, 255, 0.95);
+    --border-subtle: rgba(3, 105, 161, 0.14);
+    --text-primary: #0f172a;
+    --text-secondary: #334155;
+    --chat-bubble-bg: #e8f1fe;
+    --chat-bubble-border: rgba(2, 132, 199, 0.14);
+    --accent-solid: #0284c7;
+    --accent-solid-text: #ffffff;
+  }
+
+  html[data-theme="dark"] {
     color-scheme: dark;
     --bg-canvas: #070b14;
     --bg-surface: #0e1627;
@@ -12,19 +58,38 @@
     --text-secondary: #94a3b8;
     --chat-bubble-bg: rgba(30, 41, 59, 0.62);
     --chat-bubble-border: rgba(148, 163, 184, 0.16);
+    --accent-solid: #10b981;
+    --accent-solid-text: #020617;
   }
 
-  html.light {
-    color-scheme: light;
-    --bg-canvas: #f1f5f9;
-    --bg-surface: #ffffff;
-    --bg-elevated: #f8fafc;
-    --bg-header: rgba(255, 255, 255, 0.94);
-    --border-subtle: rgba(15, 23, 42, 0.14);
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
-    --chat-bubble-bg: #f1f5f9;
-    --chat-bubble-border: rgba(15, 23, 42, 0.12);
+  html[data-theme="royal"] {
+    color-scheme: dark;
+    --bg-canvas: #070d1f;
+    --bg-surface: #0f1a38;
+    --bg-elevated: #16244b;
+    --bg-header: rgba(7, 13, 31, 0.94);
+    --border-subtle: rgba(245, 158, 11, 0.18);
+    --text-primary: #f8fafc;
+    --text-secondary: #cbd5e1;
+    --chat-bubble-bg: rgba(22, 36, 75, 0.72);
+    --chat-bubble-border: rgba(245, 158, 11, 0.2);
+    --accent-solid: #f59e0b;
+    --accent-solid-text: #090d16;
+  }
+
+  html[data-theme="neon"] {
+    color-scheme: dark;
+    --bg-canvas: #0c0818;
+    --bg-surface: #17102e;
+    --bg-elevated: #211842;
+    --bg-header: rgba(12, 8, 24, 0.94);
+    --border-subtle: rgba(167, 139, 250, 0.2);
+    --text-primary: #faf5ff;
+    --text-secondary: #c4b5fd;
+    --chat-bubble-bg: rgba(33, 24, 66, 0.75);
+    --chat-bubble-border: rgba(45, 212, 191, 0.22);
+    --accent-solid: #2dd4bf;
+    --accent-solid-text: #071316;
   }
 
   body {
@@ -120,9 +185,63 @@ html.light .bg-slate-800\/70,
 html.light .bg-slate-800\/60,
 html.light .bg-slate-800,
 html.light .bg-slate-900\/70,
+html.light .bg-slate-900\/40,
 html.light .bg-slate-700\/70 {
   background-color: #e2e8f0;
   color: #0f172a;
+}
+
+html.light .hover\:text-slate-100:hover,
+html.light .hover\:text-white:hover {
+  color: #0f172a;
+}
+
+/* Distinct primary accent tailoring per curated stadium color theme */
+html[data-theme="light"] .bg-emerald-500 {
+  background-color: #059669;
+  color: #ffffff;
+}
+
+html[data-theme="skyline"] .bg-emerald-500 {
+  background-color: #0284c7;
+  color: #ffffff;
+}
+html[data-theme="skyline"] .text-emerald-400,
+html[data-theme="skyline"] .text-emerald-300 {
+  color: #0369a1;
+}
+html[data-theme="skyline"] .hero-gradient-text {
+  background-image: linear-gradient(to right, #0284c7, #0ea5e9, #2563eb);
+}
+
+html[data-theme="pavilion"] .bg-emerald-500 {
+  background-color: #047857;
+  color: #ffffff;
+}
+html[data-theme="pavilion"] .hero-gradient-text {
+  background-image: linear-gradient(to right, #047857, #15803d, #b45309);
+}
+
+html[data-theme="royal"] .bg-emerald-500 {
+  background-color: #f59e0b;
+  color: #090d16;
+}
+html[data-theme="royal"] .text-emerald-400 {
+  color: #fbbf24;
+}
+html[data-theme="royal"] .hero-gradient-text {
+  background-image: linear-gradient(to right, #fbbf24, #f59e0b, #38bdf8);
+}
+
+html[data-theme="neon"] .bg-emerald-500 {
+  background-color: #2dd4bf;
+  color: #071316;
+}
+html[data-theme="neon"] .text-emerald-400 {
+  color: #2dd4bf;
+}
+html[data-theme="neon"] .hero-gradient-text {
+  background-image: linear-gradient(to right, #2dd4bf, #a78bfa, #f472b6);
 }
 
 html.light .border-slate-800\/70,
