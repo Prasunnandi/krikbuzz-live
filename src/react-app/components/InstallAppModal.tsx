@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { CheckCircle2, Download, Monitor, Share, Smartphone, WifiOff, X } from "lucide-react";
 
 interface InstallAppModalProps {
@@ -23,6 +24,15 @@ export function InstallAppModal({
   statusNote,
   onRetryNativePrompt,
 }: InstallAppModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
@@ -30,12 +40,15 @@ export function InstallAppModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="install-app-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="surface-card relative w-full max-w-md rounded-2xl p-5 shadow-2xl">
+      <div
+        className="surface-card relative w-full max-w-md rounded-2xl p-5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-start justify-between gap-3 border-b border-slate-800/70 pb-3">
           <div className="flex items-center gap-3">
             <img
@@ -137,7 +150,7 @@ export function InstallAppModal({
           <div className="flex items-center gap-2 rounded-xl border border-slate-800/70 px-3 py-2.5 text-[11px] text-muted-token">
             <WifiOff className="h-4 w-4 shrink-0 text-emerald-400" />
             <span>
-              Includes Service Worker app shell caching (`v2`) + offline live scorecard persistence.
+              Includes Service Worker app shell caching (v2) + offline live scorecard persistence.
             </span>
           </div>
         </div>
