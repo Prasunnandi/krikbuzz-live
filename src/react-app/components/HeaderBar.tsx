@@ -1,6 +1,7 @@
 import {
   Bell,
   BellOff,
+  Cpu,
   LogIn,
   LogOut,
   Moon,
@@ -23,6 +24,10 @@ interface HeaderBarProps {
   lastSeq: number;
   replayedCount: number;
   onReconnect: () => void;
+  onSimulateDrop?: () => void;
+  isSimulatingDrop?: boolean;
+  dropCountdownSec?: number;
+  onOpenSystemModal?: () => void;
   wicketAlertsEnabled: boolean;
   onToggleWicketAlerts: () => void;
   theme: "dark" | "light";
@@ -41,6 +46,10 @@ export function HeaderBar({
   lastSeq,
   replayedCount,
   onReconnect,
+  onSimulateDrop,
+  isSimulatingDrop = false,
+  dropCountdownSec = 0,
+  onOpenSystemModal,
   wicketAlertsEnabled,
   onToggleWicketAlerts,
   theme,
@@ -136,6 +145,50 @@ export function HeaderBar({
             <span className="opacity-80">· #{lastSeq}</span>
             {connectionState === "reconnecting" && <RefreshCw className="h-3 w-3 animate-spin" />}
           </button>
+
+          {onSimulateDrop && (
+            <button
+              type="button"
+              onClick={onSimulateDrop}
+              disabled={isSimulatingDrop}
+              aria-label={
+                isSimulatingDrop
+                  ? `Simulating socket drop for ${dropCountdownSec}s`
+                  : "Simulate 6s network drop and replay"
+              }
+              title="Simulate a 6s network disconnect, miss ~2 live balls, then replay missed seq in order"
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition ${
+                isSimulatingDrop
+                  ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                  : "surface-elevated text-muted-token hover:border-emerald-500/40 hover:text-emerald-400"
+              }`}
+            >
+              {isSimulatingDrop ? (
+                <>
+                  <WifiOff className="h-3.5 w-3.5 animate-pulse" />
+                  <span className="tabular-nums">Drop {dropCountdownSec}s</span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span className="hidden md:inline">Test Replay</span>
+                </>
+              )}
+            </button>
+          )}
+
+          {onOpenSystemModal && (
+            <button
+              type="button"
+              onClick={onOpenSystemModal}
+              aria-label="Inspect system & AI guardrails"
+              title="System & AI Guardrail Inspector"
+              className="surface-elevated inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-muted-token transition hover:border-emerald-500/40 hover:text-emerald-400"
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">System</span>
+            </button>
+          )}
 
           <button
             type="button"

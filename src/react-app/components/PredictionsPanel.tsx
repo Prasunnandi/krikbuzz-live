@@ -70,6 +70,11 @@ export function PredictionsPanel({
   const existingForSlot = predictions.find(
     (p) => p.innings === selectedInnings && p.over === selectedOver
   );
+  const activeInn = scorecard.innings.find((i) => i.innings === scorecard.currentInnings);
+  const ballsInCurrentOver = activeInn ? activeInn.legalBalls % 6 : 0;
+  const ballsLeftInOver = scorecard.overStarted ? Math.max(0, 6 - ballsInCurrentOver) : 6;
+  const approxSecLeft = ballsLeftInOver * 3;
+  const overProgressPct = scorecard.overStarted ? Math.round((ballsInCurrentOver / 6) * 100) : 0;
 
   const handlePredict = async (bucket: PredictionBucket) => {
     if (!token || !user) {
@@ -115,6 +120,27 @@ export function PredictionsPanel({
           <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
             +10 Exact · +3 Adjacent
           </span>
+        </div>
+
+        {/* Live Over-Lock Countdown Progress Bar */}
+        <div className="surface-card mt-2.5 rounded-lg p-2.5">
+          <div className="flex items-center justify-between text-[11px] tabular-nums">
+            <span className="font-semibold text-muted-token">
+              Inn {scorecard.currentInnings} · Over {scorecard.currentOver} ({ballsInCurrentOver}/6
+              balls)
+            </span>
+            <span className="font-bold text-amber-300">
+              {scorecard.overStarted
+                ? `Over ${scorecard.nextPredictableOver} locks in ~${approxSecLeft}s`
+                : `Over ${scorecard.currentOver} opens on next ball`}
+            </span>
+          </div>
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/70">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all duration-300"
+              style={{ width: `${overProgressPct}%` }}
+            />
+          </div>
         </div>
 
         {/* Slot selectors */}

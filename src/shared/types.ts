@@ -207,6 +207,8 @@ export interface LeaderboardEntry {
   totalPredictions: number;
 }
 
+export type ChatReactionEmoji = "🔥" | "🏏" | "👏" | "😱";
+
 export interface ChatMessage {
   id: string;
   userId: string;
@@ -220,6 +222,7 @@ export type WsServerMessage =
   | BallEvent
   | { type: "commentary"; seq: number; commentary: string; aiCommentary: boolean }
   | { type: "chat"; message: ChatMessage }
+  | { type: "reaction"; id: string; emoji: ChatReactionEmoji; sender: string; ts: number }
   | { type: "leaderboard"; leaderboard: LeaderboardEntry[] }
   | {
       type: "prediction_settled";

@@ -1,11 +1,13 @@
 import { useState } from "react";
-import type { MatchScorecard } from "../../shared/types.ts";
+import type { BallEvent, MatchScorecard } from "../../shared/types.ts";
+import { WagonWheelCard } from "./WagonWheelCard.tsx";
 
 interface ScorecardPanelProps {
   scorecard: MatchScorecard;
+  balls?: BallEvent[];
 }
 
-export function ScorecardPanel({ scorecard }: ScorecardPanelProps) {
+export function ScorecardPanel({ scorecard, balls = [] }: ScorecardPanelProps) {
   const [selectedInnings, setSelectedInnings] = useState<number>(scorecard.currentInnings);
   const activeInn =
     scorecard.innings.find((i) => i.innings === selectedInnings) ??
@@ -20,6 +22,33 @@ export function ScorecardPanel({ scorecard }: ScorecardPanelProps) {
   }
 
   const maxOverRuns = Math.max(12, ...activeInn.oversList.map((o) => o.runs));
+
+  const wormMaxOvers = Math.max(
+    10,
+    scorecard.oversLimit,
+    ...scorecard.innings.map((i) => i.oversList.length)
+  );
+  const wormSeries = scorecard.innings.map((inn, idx) => {
+    let cum = 0;
+    const points = [{ over: 0, cum: 0, wickets: 0 }];
+    for (const ov of inn.oversList) {
+      cum += ov.runs;
+      points.push({ over: ov.over, cum, wickets: ov.wickets });
+    }
+    return {
+      innings: inn.innings,
+      team: inn.battingTeam,
+      color: idx === 0 ? "#10B981" : "#F59E0B",
+      total: cum,
+      points,
+    };
+  });
+  const wormMaxRuns = Math.max(
+    30,
+    ...wormSeries.flatMap((s) => s.points.map((p) => p.cum))
+  );
+  const wormX = (ov: number) => 24 + (ov / Math.max(1, wormMaxOvers)) * 356;
+  const wormY = (runs: number) => 106 - (runs / Math.max(1, wormMaxRuns)) * 88;
 
   return (
     <div className="space-y-4">
@@ -93,6 +122,110 @@ export function ScorecardPanel({ scorecard }: ScorecardPanelProps) {
           </div>
         </div>
       )}
+
+      {/* Cumulative Runs Worm Chart */}
+      {wormSeries.some((s) => s.points.length > 1) && (
+        <div className="surface-elevated rounded-xl p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-token">
+            <span>Worm · Cumulative Runs Progression</span>
+            <div className="flex items-center gap-3 tabular-nums">
+              {wormSeries.map((s) => (
+                <span key={s.innings} className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: s.color }}
+                  />
+                  <span>
+                    Inn {s.innings} ({s.team}): {s.total}
+                  </span>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <svg
+            viewBox="0 0 400 124"
+            className="h-28 w-full"
+            role="img"
+            aria-label="Cumulative runs worm chart comparing innings progression"
+          >
+            {[0.25, 0.5, 0.75, 1].map((frac) => {
+              const y = wormY(wormMaxRuns * frac);
+              return (
+                <g key={frac}>
+                  <line
+                    x1={24}
+                    y1={y}
+                    x2={380}
+                    y2={y}
+                    stroke="#64748B"
+                    strokeOpacity="0.22"
+                    strokeDasharray="3 3"
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={20}
+                    y={y + 3}
+                    textAnchor="end"
+                    fontSize="8"
+                    fill="#94A3B8"
+                  >
+                    {Math.round(wormMaxRuns * frac)}
+                  </text>
+                </g>
+              );
+            })}
+            <line
+              x1={24}
+              y1={106}
+              x2={380}
+              y2={106}
+              stroke="#64748B"
+              strokeOpacity="0.35"
+              strokeWidth="1"
+            />
+            {wormSeries.map((s) => {
+              const polylinePts = s.points
+                .map((p) => `${wormX(p.over).toFixed(1)},${wormY(p.cum).toFixed(1)}`)
+                .join(" ");
+              return (
+                <g key={s.innings}>
+                  <polyline
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={polylinePts}
+                  />
+                  {s.points
+                    .filter((p) => p.wickets > 0)
+                    .map((p) => (
+                      <circle
+                        key={`w-${s.innings}-${p.over}`}
+                        cx={wormX(p.over)}
+                        cy={wormY(p.cum)}
+                        r="3.5"
+                        fill="#F43F5E"
+                        stroke="#0F172A"
+                        strokeWidth="1"
+                      />
+                    ))}
+                </g>
+              );
+            })}
+            <text x={24} y={118} fontSize="8" fill="#94A3B8">
+              0 ov
+            </text>
+            <text x={380} y={118} textAnchor="end" fontSize="8" fill="#94A3B8">
+              {wormMaxOvers} ov
+            </text>
+          </svg>
+        </div>
+      )}
+
+      {/* Shot-Zone Wagon Wheel */}
+      <WagonWheelCard balls={balls} activeInnings={activeInn} />
 
       {/* Batting Table */}
       <div className="surface-elevated overflow-x-auto rounded-xl">

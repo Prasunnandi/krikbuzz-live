@@ -3,6 +3,7 @@ import { buildMatchScorecard } from "../../shared/cricket.ts";
 import type {
   BallEvent,
   ChatMessage,
+  ChatReactionEmoji,
   InningsSummaryRecord,
   LeaderboardEntry,
   MatchInfo,
@@ -17,6 +18,19 @@ import {
 } from "../lib/api.ts";
 
 export type ConnectionState = "connecting" | "live" | "reconnecting" | "offline";
+
+export interface FloatingReaction {
+  id: string;
+  emoji: ChatReactionEmoji;
+  sender: string;
+  xPct: number;
+}
+
+export interface ReplayBanner {
+  replayed: number;
+  fromSeq: number;
+  toSeq: number;
+}
 
 interface UseMatchSocketOptions {
   matchId: string;
@@ -37,6 +51,10 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [lastSeq, setLastSeq] = useState(0);
   const [replayedCount, setReplayedCount] = useState(0);
+  const [floatingReactions, setFloatingReactions] = useState<FloatingReaction[]>([]);
+  const [isSimulatingDrop, setIsSimulatingDrop] = useState(false);
+  const [dropCountdownSec, setDropCountdownSec] = useState(0);
+  const [replayBanner, setReplayBanner] = useState<ReplayBanner | null>(null);
 
   const lastSeqRef = useRef(0);
   const ballsRef = useRef<BallEvent[]>([]);
@@ -48,6 +66,9 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const retryAttemptRef = useRef(0);
+  const suppressReconnectRef = useRef(false);
+  const simulatedDropSeqRef = useRef<number | null>(null);
+  const connectFnRef = useRef<(() => void) | null>(null);
   const onWicketRef = useRef(onWicket);
   const onOverSettledRef = useRef(onOverSettled);
 
@@ -120,6 +141,10 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
     setLoading(true);
     setError(null);
     setReplayedCount(0);
+    setReplayBanner(null);
+    setIsSimulatingDrop(false);
+    suppressReconnectRef.current = false;
+    simulatedDropSeqRef.current = null;
     setBalls([]);
     ballsRef.current = [];
     lastSeqRef.current = 0;
@@ -133,7 +158,7 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
     };
 
     const connectWs = () => {
-      if (!active) return;
+      if (!active || suppressReconnectRef.current) return;
       if (!navigator.onLine) {
         setConnectionState("offline");
         return;
@@ -215,6 +240,17 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
             chatRef.current = next;
             return next;
           });
+        } else if (msg.type === "reaction") {
+          const item: FloatingReaction = {
+            id: msg.id,
+            emoji: msg.emoji,
+            sender: msg.sender,
+            xPct: 12 + Math.floor(Math.random() * 76),
+          };
+          setFloatingReactions((prev) => [...prev.slice(-14), item]);
+          window.setTimeout(() => {
+            setFloatingReactions((prev) => prev.filter((r) => r.id !== item.id));
+          }, 2300);
         } else if (msg.type === "leaderboard") {
           leaderboardRef.current = msg.leaderboard;
           setLeaderboard(msg.leaderboard);
@@ -241,6 +277,18 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
           setConnectionState("live");
           if (msg.replayed > 0) {
             setReplayedCount(msg.replayed);
+            if (simulatedDropSeqRef.current !== null) {
+              const droppedAt = simulatedDropSeqRef.current;
+              simulatedDropSeqRef.current = null;
+              setReplayBanner({
+                replayed: msg.replayed,
+                fromSeq: droppedAt + 1,
+                toSeq: msg.latestSeq,
+              });
+              window.setTimeout(() => setReplayBanner(null), 7000);
+            }
+          } else if (simulatedDropSeqRef.current !== null) {
+            simulatedDropSeqRef.current = null;
           }
           if (msg.latestSeq > lastSeqRef.current) {
             lastSeqRef.current = msg.latestSeq;
@@ -252,6 +300,10 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
       ws.onclose = () => {
         if (!active) return;
         wsRef.current = null;
+        if (suppressReconnectRef.current) {
+          setConnectionState("offline");
+          return;
+        }
         if (!navigator.onLine) {
           setConnectionState("offline");
           return;
@@ -267,8 +319,10 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
       };
     };
 
+    connectFnRef.current = connectWs;
+
     const handleOnline = () => {
-      if (!active) return;
+      if (!active || suppressReconnectRef.current) return;
       void refreshSnapshot().then(() => {
         if (!wsRef.current) connectWs();
       });
@@ -290,6 +344,7 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
 
     return () => {
       active = false;
+      connectFnRef.current = null;
       clearTimer();
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
@@ -301,12 +356,46 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
   }, [matchId, persistCurrentCache, refreshSnapshot]);
 
   const reconnectNow = useCallback(() => {
+    if (suppressReconnectRef.current) return;
     if (wsRef.current) {
       wsRef.current.close();
     } else {
       void refreshSnapshot();
     }
   }, [refreshSnapshot]);
+
+  const simulateNetworkDrop = useCallback((durationSec = 6) => {
+    if (suppressReconnectRef.current) return;
+    suppressReconnectRef.current = true;
+    simulatedDropSeqRef.current = lastSeqRef.current;
+    setReplayBanner(null);
+    setIsSimulatingDrop(true);
+    setDropCountdownSec(durationSec);
+    setConnectionState("offline");
+
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+
+    let remaining = durationSec;
+    const interval = window.setInterval(() => {
+      remaining -= 1;
+      setDropCountdownSec(Math.max(0, remaining));
+      if (remaining <= 0) {
+        window.clearInterval(interval);
+        suppressReconnectRef.current = false;
+        setIsSimulatingDrop(false);
+        connectFnRef.current?.();
+      }
+    }, 1000);
+  }, []);
+
+  const sendReaction = useCallback((emoji: ChatReactionEmoji, sender = "Fan") => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: "reaction", emoji, sender }));
+    }
+  }, []);
 
   return {
     loading,
@@ -321,6 +410,13 @@ export function useMatchSocket({ matchId, onWicket, onOverSettled }: UseMatchSoc
     chat,
     lastSeq,
     replayedCount,
+    floatingReactions,
+    isSimulatingDrop,
+    dropCountdownSec,
+    replayBanner,
+    dismissReplayBanner: () => setReplayBanner(null),
+    simulateNetworkDrop,
+    sendReaction,
     refreshSnapshot,
     reconnectNow,
   };

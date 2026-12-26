@@ -206,4 +206,23 @@ export const api = {
       token,
       body: JSON.stringify({ matchId, endpoint }),
     }),
+
+  getSystemDiagnostics: (matchId: string) =>
+    requestJson<{
+      matchId: string;
+      matchCycle: number;
+      latestSeq: number;
+      connectedClients: number;
+      simPaused: boolean;
+      intervalMs: number;
+      aiPipeline: {
+        commentaryModel: string;
+        moderationModel: string;
+        workersAiBound: boolean;
+        geminiInteractionsConfigured: boolean;
+        groqConfigured: boolean;
+        groundingMode: string;
+      };
+      factSheet: Record<string, unknown>;
+    }>(`/api/matches/${encodeURIComponent(matchId)}/system`),
 };

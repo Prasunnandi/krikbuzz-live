@@ -321,6 +321,28 @@ app.post("/api/matches/:id/ask", async (c) => {
   return c.json(res.body, res.status as 200);
 });
 
+// 6b. Live System & AI Guardrail Inspector Diagnostics
+app.get("/api/matches/:id/system", async (c) => {
+  const matchId = c.req.param("id") ?? "";
+  const match = await getMatchById(c.env.DB, matchId);
+  if (!match) {
+    return c.json({ error: "Match not found" }, 404);
+  }
+  const stub = await getHubStub(c.env, match);
+  const diag = (await stub.getSystemDiagnostics()) as Record<string, unknown>;
+  return c.json({
+    ...diag,
+    aiPipeline: {
+      commentaryModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
+      moderationModel: "@cf/ibm-granite/granite-4.0-h-micro",
+      workersAiBound: Boolean(c.env.AI),
+      geminiInteractionsConfigured: Boolean(c.env.GEMINI_API_KEY),
+      groqConfigured: Boolean(c.env.GROQ_API_KEY),
+      groundingMode: "verified-fact-sheet + numeric-audit + untracked-telemetry-refusal",
+    },
+  });
+});
+
 // 7. Admin-Only Simulator Endpoint
 app.post("/api/matches/:id/simulate", authMiddleware, adminOnlyMiddleware, async (c) => {
   const matchId = c.req.param("id") ?? "";

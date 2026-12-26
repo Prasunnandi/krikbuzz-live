@@ -14,6 +14,7 @@ import {
   Wifi,
   Zap,
 } from "lucide-react";
+import { mapShotToSector } from "../../shared/cricket.ts";
 import type { BallEvent, MatchInfo, MatchScorecard } from "../../shared/types.ts";
 import type { ConnectionState } from "../hooks/useMatchSocket.ts";
 import { BrandLogo } from "./BrandLogo.tsx";
@@ -54,6 +55,9 @@ export function LandingPage({
     scorecard?.innings.find((i) => i.innings === scorecard.currentInnings) ??
     scorecard?.innings[0];
   const latestBall = balls[balls.length - 1] ?? null;
+  const recentBoundaries = balls
+    .filter((b) => b.innings === (scorecard?.currentInnings ?? 1) && b.runsOffBat >= 1)
+    .slice(-8);
 
   const trajectoryColor = latestBall?.isWicket
     ? "#F43F5E"
@@ -311,6 +315,30 @@ export function LandingPage({
                       animate={{ r: [6, 22], opacity: [0.85, 0] }}
                       transition={{ duration: 2, repeat: Infinity, ease: "easeOut" }}
                     />
+
+                    {/* Recent Shot Spokes inside Hero Radar */}
+                    {recentBoundaries.map((b) => {
+                      const { angleDeg } = mapShotToSector(b.shotType, b.seq);
+                      const rad = ((angleDeg - 90) * Math.PI) / 180;
+                      const scale = b.runsOffBat === 6 ? 0.96 : b.runsOffBat === 4 ? 0.88 : 0.52;
+                      const x2 = 150 + Math.cos(rad) * 124 * scale;
+                      const y2 = 104 + Math.sin(rad) * 76 * scale;
+                      const spokeColor =
+                        b.runsOffBat === 6 ? "#FBBF24" : b.runsOffBat === 4 ? "#10B981" : "#38BDF8";
+                      return (
+                        <line
+                          key={`hero-spoke-${b.seq}`}
+                          x1="150"
+                          y1="142"
+                          x2={x2}
+                          y2={y2}
+                          stroke={spokeColor}
+                          strokeOpacity={0.32}
+                          strokeWidth={b.runsOffBat >= 4 ? "1.6" : "1"}
+                          strokeLinecap="round"
+                        />
+                      );
+                    })}
 
                     {/* Kinetic Ball Flight Arc re-triggered per seq */}
                     <motion.path

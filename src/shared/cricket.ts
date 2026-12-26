@@ -428,3 +428,128 @@ export function buildMatchScorecard(
     simPaused: Boolean(meta.simPaused),
   };
 }
+
+export interface WinProbabilityResult {
+  teamAProb: number;
+  teamBProb: number;
+  favoredTeam: string;
+}
+
+/**
+ * Deterministic win probability model based solely on stored match state:
+ * runs, wickets in hand, balls remaining, and target/required run rate.
+ */
+export function computeWinProbability(scorecard: MatchScorecard): WinProbabilityResult {
+  const inn1 = scorecard.innings.find((i) => i.innings === 1);
+  const inn2 = scorecard.innings.find((i) => i.innings === 2);
+
+  if (scorecard.isMatchCompleted && inn1 && inn2) {
+    if (inn2.runs >= inn1.runs + 1) {
+      return { teamAProb: 0, teamBProb: 100, favoredTeam: scorecard.teamB };
+    }
+    if (inn2.runs === inn1.runs) {
+      return { teamAProb: 50, teamBProb: 50, favoredTeam: "Tied" };
+    }
+    return { teamAProb: 100, teamBProb: 0, favoredTeam: scorecard.teamA };
+  }
+
+  if (scorecard.currentInnings === 1 || !inn2) {
+    const wickets = inn1?.wickets ?? 0;
+    const balls = inn1?.legalBalls ?? 0;
+    const crr = inn1?.runRate ?? 0;
+    const parRpo = scorecard.oversLimit <= 10 ? 9.5 : 8.5;
+
+    let rawA = 50;
+    if (balls > 0) {
+      rawA += (crr - parRpo) * 2.8;
+      rawA -= wickets * 3.5;
+      rawA += (balls / Math.max(1, scorecard.oversLimit * 6)) * 4;
+    }
+    const teamAProb = Math.min(92, Math.max(8, Math.round(rawA)));
+    const teamBProb = 100 - teamAProb;
+    return {
+      teamAProb,
+      teamBProb,
+      favoredTeam: teamAProb >= teamBProb ? scorecard.teamA : scorecard.teamB,
+    };
+  }
+
+  // Innings 2 chase model
+  const target = scorecard.target ?? (inn1 ? inn1.runs + 1 : 100);
+  const reqRuns = scorecard.requiredRuns ?? Math.max(0, target - inn2.runs);
+  const ballsLeft = scorecard.ballsRemaining ?? Math.max(0, scorecard.oversLimit * 6 - inn2.legalBalls);
+  const rrr = ballsLeft > 0 ? (reqRuns * 6) / ballsLeft : reqRuns > 0 ? 36 : 0;
+  const wicketsLeft = Math.max(0, 10 - inn2.wickets);
+  const parChaseRpo = scorecard.oversLimit <= 10 ? 9.5 : 8.5;
+
+  let rawB = 50 + (parChaseRpo - rrr) * 4.2 + (wicketsLeft - 5) * 3.2;
+  if (inn2.legalBalls > 6) {
+    rawB += (inn2.runRate - rrr) * 1.8;
+  }
+  const teamBProb = Math.min(95, Math.max(5, Math.round(rawB)));
+  const teamAProb = 100 - teamBProb;
+  return {
+    teamAProb,
+    teamBProb,
+    favoredTeam: teamAProb >= teamBProb ? scorecard.teamA : scorecard.teamB,
+  };
+}
+
+export interface PartnershipInfo {
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+}
+
+export function computeCurrentPartnership(
+  cycleBalls: BallEvent[],
+  currentInnings: number
+): PartnershipInfo {
+  const innBalls = cycleBalls
+    .filter((b) => b.innings === currentInnings)
+    .sort((a, b) => a.seq - b.seq);
+  let runs = 0;
+  let balls = 0;
+  let fours = 0;
+  let sixes = 0;
+  for (let i = innBalls.length - 1; i >= 0; i--) {
+    const b = innBalls[i];
+    if (b.isWicket) break;
+    runs += b.totalRuns;
+    if (b.extraType !== "wide") balls += 1;
+    if (b.runsOffBat === 4) fours += 1;
+    if (b.runsOffBat === 6) sixes += 1;
+  }
+  return { runs, balls, fours, sixes };
+}
+
+export interface ShotSector {
+  sector: string;
+  angleDeg: number; // 0 = straight down the ground toward bowler, clockwise
+}
+
+const SHOT_SECTOR_MAP: Array<{ pattern: RegExp; sector: string; angleDeg: number }> = [
+  { pattern: /cover drive|extra cover|inside-out/i, sector: "Extra Cover", angleDeg: 132 },
+  { pattern: /straight drive|lofted straight/i, sector: "Long-Off / Straight", angleDeg: 168 },
+  { pattern: /mid-off/i, sector: "Mid-Off", angleDeg: 152 },
+  { pattern: /cut|backward point/i, sector: "Point / Cover", angleDeg: 95 },
+  { pattern: /third man|late glide|edged/i, sector: "Third Man", angleDeg: 42 },
+  { pattern: /fine leg/i, sector: "Fine Leg", angleDeg: 318 },
+  { pattern: /square leg/i, sector: "Square Leg", angleDeg: 274 },
+  { pattern: /pull|pick-up pull/i, sector: "Deep Midwicket", angleDeg: 245 },
+  { pattern: /midwicket|slog sweep|flick/i, sector: "Midwicket", angleDeg: 224 },
+  { pattern: /defense|leave|yorker|timed|clean/i, sector: "Straight / Mid-On", angleDeg: 194 },
+];
+
+export function mapShotToSector(shotType: string, seq = 0): ShotSector {
+  for (const entry of SHOT_SECTOR_MAP) {
+    if (entry.pattern.test(shotType)) {
+      const jitter = ((seq * 17) % 15) - 7;
+      return { sector: entry.sector, angleDeg: (entry.angleDeg + jitter + 360) % 360 };
+    }
+  }
+  const fallbackAngles = [120, 155, 205, 235, 265, 85];
+  const angleDeg = fallbackAngles[seq % fallbackAngles.length];
+  return { sector: "Outfield", angleDeg };
+}

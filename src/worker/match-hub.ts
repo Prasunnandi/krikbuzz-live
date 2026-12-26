@@ -33,6 +33,7 @@ import {
   generateAiInningsSummary,
   moderateChatMessage,
 } from "./ai.ts";
+import { buildVerifiedFactSheet } from "../shared/ai-grounding.ts";
 import type { Env } from "./env.ts";
 
 interface SqlBallRow {
@@ -186,6 +187,7 @@ export class MatchHub extends DurableObject<Env> {
   private cycleBalls: BallEvent[] = [];
   private scorecardCache: MatchScorecard | null = null;
   private chatRateWindow = new Map<string, number[]>();
+  private reactionCooldowns = new WeakMap<WebSocket, number>();
   private initializedFromMeta = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -749,6 +751,32 @@ export class MatchHub extends DurableObject<Env> {
     };
   }
 
+  async getSystemDiagnostics(): Promise<{
+    matchId: string;
+    matchCycle: number;
+    latestSeq: number;
+    connectedClients: number;
+    simPaused: boolean;
+    intervalMs: number;
+    factSheet: Record<string, unknown>;
+  }> {
+    const scorecard = this.getScorecard();
+    const summaries = this.readInningsSummaries();
+    const sheet = buildVerifiedFactSheet(scorecard, summaries);
+    return {
+      matchId: this.matchId,
+      matchCycle: this.matchCycle,
+      latestSeq: this.lastSeq,
+      connectedClients: this.ctx.getWebSockets().length,
+      simPaused: this.simPaused,
+      intervalMs: this.intervalMs,
+      factSheet: {
+        ...sheet,
+        allowedNumbers: Array.from(sheet.allowedNumbers).slice(0, 60),
+      },
+    };
+  }
+
   async submitPrediction(
     user: PublicUser,
     input: { innings?: unknown; over: unknown; bucket: unknown }
@@ -1074,9 +1102,38 @@ export class MatchHub extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (typeof message !== "string") return;
     try {
-      const parsed = JSON.parse(message) as { type?: string; since?: number };
+      const parsed = JSON.parse(message) as {
+        type?: string;
+        since?: number;
+        emoji?: string;
+        sender?: string;
+      };
       if (parsed.type === "ping") {
         ws.send(JSON.stringify({ type: "pong", ts: Date.now() }));
+        return;
+      }
+      if (
+        parsed.type === "reaction" &&
+        (parsed.emoji === "🔥" ||
+          parsed.emoji === "🏏" ||
+          parsed.emoji === "👏" ||
+          parsed.emoji === "😱")
+      ) {
+        const now = Date.now();
+        const prev = this.reactionCooldowns.get(ws) ?? 0;
+        if (now - prev < 250) return;
+        this.reactionCooldowns.set(ws, now);
+        const sender =
+          typeof parsed.sender === "string" && parsed.sender.trim()
+            ? parsed.sender.trim().slice(0, 28)
+            : "Fan";
+        this.broadcast({
+          type: "reaction",
+          id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+          emoji: parsed.emoji,
+          sender,
+          ts: now,
+        });
         return;
       }
       if (parsed.type === "sync" && typeof parsed.since === "number") {

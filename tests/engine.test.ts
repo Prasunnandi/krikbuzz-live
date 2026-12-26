@@ -9,9 +9,12 @@ import {
 import {
   buildMatchScorecard,
   computeBucket,
+  computeCurrentPartnership,
   computeOversDisplay,
   computeRunRate,
+  computeWinProbability,
   isOverLockedForPrediction,
+  mapShotToSector,
   scorePrediction,
 } from "../src/shared/cricket.ts";
 import {
@@ -155,5 +158,67 @@ describe("AI Grounding, Refusal & Moderation (M5, M6, G2)", () => {
     expect(moderateChatDeterministic("What a six by Virat! Go India!").safe).toBe(true);
     expect(moderateChatDeterministic("You are a complete asshole").safe).toBe(false);
     expect(moderateChatDeterministic("Join scam http://bit.ly/free").safe).toBe(false);
+  });
+});
+
+describe("Win Probability, Partnership & Shot Sectors (Extra Analytics)", () => {
+  it("computes bounded win probabilities summing to 100 across 1st and 2nd innings", () => {
+    const fixture = getFixturePreset(0);
+    const meta = {
+      matchId: "demo",
+      matchCycle: 1,
+      oversLimit: 10,
+      teamA: fixture.teamA.name,
+      teamB: fixture.teamB.name,
+      teamAShort: fixture.teamA.short,
+      teamBShort: fixture.teamB.short,
+    };
+    const balls: BallEvent[] = [];
+    let sc = buildMatchScorecard(balls, meta);
+    const initial = computeWinProbability(sc);
+    expect(initial.teamAProb + initial.teamBProb).toBe(100);
+    expect(initial.teamAProb).toBe(50);
+
+    for (let i = 1; i <= 6; i++) {
+      const b = simulateNextBall(sc, balls, i, fixture, { runs: 6 });
+      balls.push(b);
+      sc = buildMatchScorecard(balls, meta);
+    }
+    const surged = computeWinProbability(sc);
+    expect(surged.teamAProb + surged.teamBProb).toBe(100);
+    expect(surged.teamAProb).toBeGreaterThan(55);
+  });
+
+  it("tracks current unbroken partnership and resets cleanly after a wicket", () => {
+    const fixture = getFixturePreset(0);
+    const meta = {
+      matchId: "demo",
+      matchCycle: 1,
+      oversLimit: 10,
+      teamA: fixture.teamA.name,
+      teamB: fixture.teamB.name,
+      teamAShort: fixture.teamA.short,
+      teamBShort: fixture.teamB.short,
+    };
+    const balls: BallEvent[] = [];
+    let sc = buildMatchScorecard(balls, meta);
+    balls.push(simulateNextBall(sc, balls, 1, fixture, { runs: 4 }));
+    sc = buildMatchScorecard(balls, meta);
+    balls.push(simulateNextBall(sc, balls, 2, fixture, { wicket: true }));
+    sc = buildMatchScorecard(balls, meta);
+    balls.push(simulateNextBall(sc, balls, 3, fixture, { runs: 6 }));
+    balls.push(simulateNextBall(sc, balls, 4, fixture, { runs: 2 }));
+
+    const p = computeCurrentPartnership(balls, 1);
+    expect(p.runs).toBe(8);
+    expect(p.balls).toBe(2);
+    expect(p.sixes).toBe(1);
+    expect(p.fours).toBe(0);
+  });
+
+  it("maps shot descriptions into deterministic wagon-wheel sectors", () => {
+    expect(mapShotToSector("Cracking Cover Drive", 10).sector).toBe("Extra Cover");
+    expect(mapShotToSector("Pick-up Pull", 12).sector).toBe("Deep Midwicket");
+    expect(mapShotToSector("Fine Leg flick", 14).sector).toBe("Fine Leg");
   });
 });

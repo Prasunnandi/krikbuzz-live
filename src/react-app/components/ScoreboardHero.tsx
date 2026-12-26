@@ -1,22 +1,35 @@
-import { Sparkles, Trophy, Zap } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { Sparkles, Trophy, Users, Zap } from "lucide-react";
+import { computeCurrentPartnership, computeWinProbability } from "../../shared/cricket.ts";
 import type {
+  BallEvent,
+  ChatReactionEmoji,
   InningsSummaryRecord,
   MatchInfo,
   MatchScorecard,
 } from "../../shared/types.ts";
+import type { FloatingReaction } from "../hooks/useMatchSocket.ts";
 
 interface ScoreboardHeroProps {
   match: MatchInfo | null;
   scorecard: MatchScorecard;
+  balls?: BallEvent[];
   inningsSummaries: InningsSummaryRecord[];
   offlineCachedAt: string | null;
+  floatingReactions?: FloatingReaction[];
+  onSendReaction?: (emoji: ChatReactionEmoji) => void;
 }
+
+const CROWD_REACTIONS: ChatReactionEmoji[] = ["🔥", "🏏", "👏", "😱"];
 
 export function ScoreboardHero({
   match,
   scorecard,
+  balls = [],
   inningsSummaries,
   offlineCachedAt,
+  floatingReactions = [],
+  onSendReaction,
 }: ScoreboardHeroProps) {
   const activeInn =
     scorecard.innings.find((i) => i.innings === scorecard.currentInnings) ??
@@ -25,6 +38,8 @@ export function ScoreboardHero({
   const strikerStats = activeInn?.batsmen.find((b) => b.name === scorecard.activeStriker);
   const nonStrikerStats = activeInn?.batsmen.find((b) => b.name === scorecard.activeNonStriker);
   const bowlerStats = activeInn?.bowlers.find((b) => b.name === scorecard.activeBowler);
+  const winProb = computeWinProbability(scorecard);
+  const partnership = computeCurrentPartnership(balls, scorecard.currentInnings);
 
   const badgeTone = (label: string, isWicket: boolean, isBoundary: boolean) => {
     if (isWicket) return "bg-rose-500 text-white border-rose-400";
@@ -54,6 +69,31 @@ export function ScoreboardHero({
           aria-hidden="true"
           className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-500/10 blur-3xl"
         />
+
+        {/* Floating Live Crowd Reactions */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-4 top-0 z-20 overflow-hidden"
+        >
+          <AnimatePresence>
+            {floatingReactions.map((reaction) => (
+              <motion.div
+                key={reaction.id}
+                initial={{ y: 20, opacity: 0, scale: 0.6 }}
+                animate={{ y: -155, opacity: [0, 1, 1, 0], scale: [0.7, 1.25, 1] }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 2.3, ease: "easeOut" }}
+                style={{ left: `${reaction.xPct}%` }}
+                className="absolute bottom-3 flex flex-col items-center"
+              >
+                <span className="text-2xl drop-shadow-md">{reaction.emoji}</span>
+                <span className="rounded-full bg-slate-950/75 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                  {reaction.sender}
+                </span>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
 
         {/* Match Title & Meta */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/70 pb-3">
@@ -165,6 +205,16 @@ export function ScoreboardHero({
                       : "0 (0)"}
                   </span>
                 </div>
+                <div className="mt-1.5 flex items-center justify-between border-t border-slate-800/60 pt-1.5 text-[11px] tabular-nums">
+                  <span className="inline-flex items-center gap-1 text-muted-token">
+                    <Users className="h-3 w-3 text-emerald-400" />
+                    <span>Partnership</span>
+                  </span>
+                  <span className="font-bold text-emerald-400">
+                    {partnership.runs} ({partnership.balls}b) · {partnership.fours}×4{" "}
+                    {partnership.sixes}×6
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -201,6 +251,58 @@ export function ScoreboardHero({
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Win Probability Split Bar + Live Crowd Pulse Reactions */}
+        <div className="mt-4 flex flex-col gap-3 border-t border-slate-800/70 pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex-1 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
+              <span className="text-emerald-400">
+                {scorecard.teamAShort} {winProb.teamAProb}%
+              </span>
+              <span className="text-[10px] uppercase tracking-wider text-muted-token">
+                Win Probability · {winProb.favoredTeam} ahead
+              </span>
+              <span className="text-amber-400">
+                {scorecard.teamBShort} {winProb.teamBProb}%
+              </span>
+            </div>
+            <div
+              role="meter"
+              aria-label={`Win probability: ${scorecard.teamA} ${winProb.teamAProb}%, ${scorecard.teamB} ${winProb.teamBProb}%`}
+              aria-valuenow={winProb.teamAProb}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="flex h-2 w-full overflow-hidden rounded-full bg-slate-800/70"
+            >
+              <motion.div
+                className="h-full bg-gradient-to-r from-emerald-500 to-teal-400"
+                initial={false}
+                animate={{ width: `${winProb.teamAProb}%` }}
+                transition={{ duration: 0.45, ease: "easeOut" }}
+              />
+              <div className="h-full flex-1 bg-gradient-to-r from-amber-500 to-orange-500" />
+            </div>
+          </div>
+
+          {onSendReaction && (
+            <div className="flex items-center gap-1.5">
+              <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-muted-token">
+                Crowd Pulse
+              </span>
+              {CROWD_REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => onSendReaction(emoji)}
+                  aria-label={`Send live ${emoji} crowd reaction`}
+                  className="surface-elevated inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm transition hover:scale-105 hover:border-emerald-500/40 active:scale-95"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

@@ -20,6 +20,7 @@ import { LandingPage } from "./components/LandingPage.tsx";
 import { PredictionsPanel } from "./components/PredictionsPanel.tsx";
 import { ScorecardPanel } from "./components/ScorecardPanel.tsx";
 import { ScoreboardHero } from "./components/ScoreboardHero.tsx";
+import { SystemInspectorModal } from "./components/SystemInspectorModal.tsx";
 import { useMatchSocket } from "./hooks/useMatchSocket.ts";
 import { api, loadStoredAuth, saveStoredAuth } from "./lib/api.ts";
 
@@ -40,6 +41,7 @@ export function App() {
   const [user, setUser] = useState<PublicUser | null>(() => loadStoredAuth().user);
   const [token, setToken] = useState<string | null>(() => loadStoredAuth().token);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [systemModalOpen, setSystemModalOpen] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [wicketAlertsEnabled, setWicketAlertsEnabled] = useState(false);
   const [wicketToast, setWicketToast] = useState<string | null>(null);
@@ -118,6 +120,13 @@ export function App() {
     chat,
     lastSeq,
     replayedCount,
+    floatingReactions,
+    isSimulatingDrop,
+    dropCountdownSec,
+    replayBanner,
+    dismissReplayBanner,
+    simulateNetworkDrop,
+    sendReaction,
     refreshSnapshot,
     reconnectNow,
   } = useMatchSocket({
@@ -238,6 +247,10 @@ export function App() {
         lastSeq={lastSeq}
         replayedCount={replayedCount}
         onReconnect={reconnectNow}
+        onSimulateDrop={() => void simulateNetworkDrop(6)}
+        isSimulatingDrop={isSimulatingDrop}
+        dropCountdownSec={dropCountdownSec}
+        onOpenSystemModal={() => setSystemModalOpen(true)}
         wicketAlertsEnabled={wicketAlertsEnabled}
         onToggleWicketAlerts={() => void handleToggleWicketAlerts()}
         theme={theme}
@@ -246,6 +259,28 @@ export function App() {
         onOpenAuth={() => setAuthModalOpen(true)}
         onLogout={handleLogout}
       />
+
+      {replayBanner && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mx-auto mt-3 max-w-7xl px-3 sm:px-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-300 shadow-lg">
+            <span>
+              Lossless Replay Complete: Recovered {replayBanner.replayed} missed ball(s) (#
+              {replayBanner.fromSeq} -&gt; #{replayBanner.toSeq}) in order via /ws?since=seq
+            </span>
+            <button
+              type="button"
+              onClick={dismissReplayBanner}
+              className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold hover:bg-emerald-500/30"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {wicketToast && (
         <div
@@ -285,8 +320,11 @@ export function App() {
             <ScoreboardHero
               match={match}
               scorecard={scorecard}
+              balls={balls}
               inningsSummaries={inningsSummaries}
               offlineCachedAt={offlineCachedAt}
+              floatingReactions={floatingReactions}
+              onSendReaction={(emoji) => sendReaction(emoji, user?.name ?? "Fan")}
             />
 
             {/* Desktop Bento Split (lg+) */}
@@ -345,7 +383,7 @@ export function App() {
 
                 <div className="max-h-[540px] overflow-y-auto pr-1">
                   {leftTab === "live" && <BallFeed balls={balls} loading={loading} />}
-                  {leftTab === "scorecard" && <ScorecardPanel scorecard={scorecard} />}
+                  {leftTab === "scorecard" && <ScorecardPanel scorecard={scorecard} balls={balls} />}
                   {leftTab === "admin" && (
                     <AdminControls
                       matchId={selectedMatchId}
@@ -445,7 +483,7 @@ export function App() {
                   />
                 </div>
               )}
-              {mobileTab === "scorecard" && <ScorecardPanel scorecard={scorecard} />}
+              {mobileTab === "scorecard" && <ScorecardPanel scorecard={scorecard} balls={balls} />}
               {mobileTab === "predict" && (
                 <PredictionsPanel
                   matchId={selectedMatchId}
@@ -510,6 +548,14 @@ export function App() {
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         onAuthSuccess={handleAuthSuccess}
+      />
+      <SystemInspectorModal
+        open={systemModalOpen}
+        onClose={() => setSystemModalOpen(false)}
+        matchId={selectedMatchId}
+        lastSeq={lastSeq}
+        connectionState={connectionState}
+        replayedCount={replayedCount}
       />
     </motion.div>
   );
