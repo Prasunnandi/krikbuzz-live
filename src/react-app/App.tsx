@@ -77,18 +77,6 @@ export function App() {
       .catch(() => {});
   }, [selectedMatchId]);
 
-  const syncedMatches = matches.map((m) =>
-    m.id === selectedMatchId && scorecard
-      ? {
-          ...m,
-          teamA: scorecard.teamA,
-          teamB: scorecard.teamB,
-          teamAShort: scorecard.teamAShort,
-          teamBShort: scorecard.teamBShort,
-        }
-      : m
-  );
-
   const handleWicket = useCallback(
     (ball: BallEvent) => {
       const alertText = `WICKET! ${ball.dismissedBatter ?? ball.striker} (${ball.wicketType ?? "out"}) by ${ball.bowler} — ${ball.battingTeam} ${ball.teamScore}/${ball.teamWickets}`;
@@ -137,6 +125,18 @@ export function App() {
     onWicket: handleWicket,
     onOverSettled: handleOverSettled,
   });
+
+  const syncedMatches = matches.map((m) =>
+    m.id === selectedMatchId && scorecard
+      ? {
+          ...m,
+          teamA: scorecard.teamA,
+          teamB: scorecard.teamB,
+          teamAShort: scorecard.teamAShort,
+          teamBShort: scorecard.teamBShort,
+        }
+      : m
+  );
 
   const handleToggleWicketAlerts = async () => {
     if (wicketAlertsEnabled) {
