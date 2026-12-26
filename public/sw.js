@@ -1,4 +1,4 @@
-const CACHE_NAME = "krikbuzz-live-v2";
+const CACHE_NAME = "krikbuzz-live-v3";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
@@ -75,35 +75,55 @@ self.addEventListener("message", (event) => {
     event.waitUntil(
       self.registration.showNotification(data.title || "WICKET! Krikbuzz Live", {
         body: data.body || "A wicket just fell!",
-        icon: "/icon.svg",
-        badge: "/icon.svg",
-        tag: `wicket-${data.seq || Date.now()}`,
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        tag: data.tag || `wicket-${data.seq || Date.now()}`,
         renotify: true,
+        vibrate: [200, 100, 200],
+        data: { url: data.url || "/?view=live" },
       })
     );
   }
 });
 
 self.addEventListener("push", (event) => {
-  const payload = event.data ? event.data.json() : {};
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      payload = { body: event.data.text() };
+    }
+  }
+  const targetUrl = payload.url || "/?view=live";
   event.waitUntil(
     self.registration.showNotification(payload.title || "WICKET! Krikbuzz Live", {
       body: payload.body || "Live match update",
-      icon: "/icon.svg",
-      badge: "/icon.svg",
-      tag: payload.tag || "krikbuzz-push",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: payload.tag || (payload.seq ? `wicket-${payload.seq}` : "krikbuzz-push"),
+      renotify: true,
+      vibrate: [200, 100, 200],
+      data: { url: targetUrl, matchId: payload.matchId || "demo" },
     })
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || "/?view=live";
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clients) => {
       for (const client of clients) {
-        if ("focus" in client) return client.focus();
+        if ("focus" in client) {
+          await client.focus();
+          if ("navigate" in client && targetUrl && !client.url.endsWith(targetUrl)) {
+            await client.navigate(targetUrl).catch(() => {});
+          }
+          return client;
+        }
       }
-      if (self.clients.openWindow) return self.clients.openWindow("/");
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
     })
   );
 });

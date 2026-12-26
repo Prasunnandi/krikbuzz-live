@@ -13,6 +13,7 @@ import {
 } from "./auth.ts";
 import {
   createUser,
+  deletePushSubscription,
   ensureDatabase,
   findUserByEmail,
   getMatchById,
@@ -20,9 +21,15 @@ import {
   savePushSubscription,
   toPublicUser,
 } from "./db.ts";
+import { transcribeAudioQuestion } from "./ai.ts";
 import type { Env } from "./env.ts";
 import { MatchHub } from "./match-hub.ts";
 import { RelayHub } from "./relay-hub.ts";
+import {
+  base64UrlDecode,
+  getOrCreateVapidKeys,
+  sendWebPushNotification,
+} from "./webpush.ts";
 
 export { MatchHub, RelayHub };
 
@@ -362,6 +369,60 @@ app.get("/api/matches/:id/system", async (c) => {
   });
 });
 
+// 6c. Mobile/Desktop Audio Transcription for Voice "Ask the match"
+app.post("/api/matches/:id/transcribe", async (c) => {
+  const matchId = c.req.param("id") ?? "";
+  const match = await getMatchCached(c.env.DB, matchId);
+  if (!match) {
+    return c.json({ error: "Match not found" }, 404);
+  }
+
+  let audioBytes: Uint8Array | null = null;
+  const contentType = (c.req.header("content-type") ?? "").toLowerCase();
+
+  try {
+    if (contentType.includes("multipart/form-data")) {
+      const form = await c.req.formData();
+      const entry = form.get("audio");
+      if (entry && typeof entry !== "string") {
+        audioBytes = new Uint8Array(await (entry as File).arrayBuffer());
+      }
+    } else if (contentType.includes("application/json")) {
+      const body = (await c.req.json()) as { audioBase64?: string };
+      if (typeof body.audioBase64 === "string" && body.audioBase64.trim()) {
+        const cleaned = body.audioBase64.replace(/^data:audio\/[^;]+;base64,/, "").trim();
+        const bin = atob(cleaned);
+        audioBytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) audioBytes[i] = bin.charCodeAt(i);
+      }
+    } else {
+      audioBytes = new Uint8Array(await c.req.arrayBuffer());
+    }
+  } catch {
+    return c.json({ error: "Invalid audio payload" }, 400);
+  }
+
+  if (!audioBytes || audioBytes.length < 64) {
+    return c.json({ error: "Recorded audio clip is empty or too short." }, 400);
+  }
+  if (audioBytes.length > 2.5 * 1024 * 1024) {
+    return c.json({ error: "Audio clip exceeds 2.5 MB limit." }, 413);
+  }
+
+  const result = await transcribeAudioQuestion(c.env, audioBytes, contentType);
+  if (!result || !result.transcript) {
+    return c.json(
+      { error: "Could not transcribe clear speech from audio. Please try speaking closer to the mic or type your question." },
+      422
+    );
+  }
+
+  return c.json({
+    transcript: result.transcript,
+    provider: result.provider,
+  });
+});
+
 // 7. Admin-Only Simulator Endpoint
 app.post("/api/matches/:id/simulate", authMiddleware, adminOnlyMiddleware, async (c) => {
   const matchId = c.req.param("id") ?? "";
@@ -384,7 +445,16 @@ app.post("/api/matches/:id/simulate", authMiddleware, adminOnlyMiddleware, async
   return c.json(res.body, res.status as 200);
 });
 
-// 8. Push Notification Subscription (Bonus: Wicket Alerts)
+// 8. Web Push Notification Endpoints (Bonus: Real Background Wicket Alerts)
+app.get("/api/notifications/vapid-public-key", async (c) => {
+  const keys = await getOrCreateVapidKeys(c.env);
+  return c.json({
+    publicKey: keys.publicKey,
+    subject: keys.subject,
+    webPushSupported: true,
+  });
+});
+
 app.post("/api/notifications/subscribe", async (c) => {
   let body: { matchId?: string; endpoint?: string; keys?: { p256dh?: string; auth?: string } };
   try {
@@ -394,6 +464,18 @@ app.post("/api/notifications/subscribe", async (c) => {
   }
   if (!body.endpoint || !body.matchId) {
     return c.json({ error: "matchId and endpoint are required" }, 400);
+  }
+  const hasWebPushKeys = Boolean(body.keys?.p256dh && body.keys?.auth);
+  if (hasWebPushKeys) {
+    try {
+      const pubBytes = base64UrlDecode(body.keys!.p256dh!);
+      const authBytes = base64UrlDecode(body.keys!.auth!);
+      if (pubBytes.length !== 65 || pubBytes[0] !== 0x04 || authBytes.length !== 16) {
+        return c.json({ error: "Invalid Web Push subscription keys" }, 400);
+      }
+    } catch {
+      return c.json({ error: "Malformed Web Push subscription keys" }, 400);
+    }
   }
   const token = extractBearerToken(c.req.raw);
   let userId: string | null = null;
@@ -408,7 +490,61 @@ app.post("/api/notifications/subscribe", async (c) => {
     p256dh: body.keys?.p256dh ?? null,
     auth: body.keys?.auth ?? null,
   });
-  return c.json({ subscribed: true }, 201);
+  return c.json({ subscribed: true, mode: hasWebPushKeys ? "web-push" : "local-sw" }, 201);
+});
+
+app.post("/api/notifications/unsubscribe", async (c) => {
+  let body: { endpoint?: string };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  if (!body.endpoint) {
+    return c.json({ error: "endpoint is required" }, 400);
+  }
+  await deletePushSubscription(c.env.DB, body.endpoint);
+  return c.json({ unsubscribed: true });
+});
+
+app.delete("/api/notifications/subscribe", async (c) => {
+  const endpoint = c.req.query("endpoint");
+  if (!endpoint) {
+    return c.json({ error: "endpoint query parameter is required" }, 400);
+  }
+  await deletePushSubscription(c.env.DB, endpoint);
+  return c.json({ unsubscribed: true });
+});
+
+app.post("/api/notifications/test", async (c) => {
+  let body: { matchId?: string; endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  if (!body.endpoint || !body.keys?.p256dh || !body.keys?.auth) {
+    return c.json({ error: "Valid PushSubscription (endpoint, keys.p256dh, keys.auth) required" }, 400);
+  }
+  const vapid = await getOrCreateVapidKeys(c.env);
+  const matchId = body.matchId || "demo";
+  const result = await sendWebPushNotification(
+    { endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth },
+    {
+      type: "WICKET_ALERT",
+      matchId,
+      seq: Date.now(),
+      tag: `wicket-test-${Date.now()}`,
+      title: "Krikbuzz Wicket Push Active!",
+      body: "Real background Web Push verified — wicket alerts arrive even when the tab is closed.",
+      url: `/?view=live&match=${encodeURIComponent(matchId)}`,
+    },
+    vapid
+  );
+  if (result.expired) {
+    await deletePushSubscription(c.env.DB, body.endpoint);
+  }
+  return c.json(result, result.ok ? 200 : 502);
 });
 
 // 9. WebSocket Hub Route (/ws?matchId=<id>&since=<seq>&shard=<auto|direct|relay-0..3>)

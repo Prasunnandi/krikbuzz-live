@@ -31,6 +31,20 @@ type MobileTab = "live" | "scorecard" | "predict" | "chat" | "ask";
 type LeftDesktopTab = "live" | "scorecard" | "admin";
 type RightDesktopTab = "predict" | "chat" | "ask";
 
+const WICKET_ALERTS_KEY = "krikbuzz_wicket_alerts_v1";
+
+function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const buf = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buf);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return buf;
+}
+
 export function App() {
   const [view, setView] = useState<"landing" | "match">(() => {
     if (typeof window !== "undefined") {
@@ -40,13 +54,26 @@ export function App() {
     return "landing";
   });
   const [matches, setMatches] = useState<MatchInfo[]>([]);
-  const [selectedMatchId, setSelectedMatchId] = useState<string>("demo");
+  const [selectedMatchId, setSelectedMatchId] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const m = new URLSearchParams(window.location.search).get("match");
+      if (m && m.trim()) return m.trim();
+    }
+    return "demo";
+  });
   const [user, setUser] = useState<PublicUser | null>(() => loadStoredAuth().user);
   const [token, setToken] = useState<string | null>(() => loadStoredAuth().token);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [systemModalOpen, setSystemModalOpen] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [wicketAlertsEnabled, setWicketAlertsEnabled] = useState(false);
+  const [wicketAlertsEnabled, setWicketAlertsEnabled] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      "Notification" in window &&
+      Notification.permission === "granted" &&
+      localStorage.getItem(WICKET_ALERTS_KEY) === "1"
+    );
+  });
   const [wicketToast, setWicketToast] = useState<string | null>(null);
   const [predictionRefresh, setPredictionRefresh] = useState(0);
 
@@ -94,13 +121,16 @@ export function App() {
         navigator.serviceWorker.controller.postMessage({
           type: "WICKET_ALERT",
           seq: ball.seq,
+          tag: `wicket-${ball.seq}`,
+          url: `/?view=live&match=${encodeURIComponent(selectedMatchId)}`,
           title: `WICKET! ${ball.battingTeam} ${ball.teamScore}/${ball.teamWickets}`,
           body: alertText,
         });
       } else if ("Notification" in window && Notification.permission === "granted") {
         new Notification(`WICKET! ${ball.battingTeam} ${ball.teamScore}/${ball.teamWickets}`, {
           body: alertText,
-          icon: "/icon.svg",
+          icon: "/icon-192.png",
+          tag: `wicket-${ball.seq}`,
         });
       }
     },
@@ -157,25 +187,109 @@ export function App() {
       : m
   );
 
+  const showWicketToast = useCallback((msg: string, durationMs = 4500) => {
+    setWicketToast(msg);
+    window.setTimeout(() => setWicketToast(null), durationMs);
+  }, []);
+
+  // Keep active Web Push subscription synced to whichever match the user is following
+  useEffect(() => {
+    if (!wicketAlertsEnabled || typeof window === "undefined") return;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    navigator.serviceWorker.ready
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => {
+        if (!sub) return;
+        const json = sub.toJSON();
+        if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return;
+        return api.subscribePush(
+          selectedMatchId,
+          { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } },
+          token
+        );
+      })
+      .catch(() => {});
+  }, [wicketAlertsEnabled, selectedMatchId, token]);
+
   const handleToggleWicketAlerts = async () => {
     if (wicketAlertsEnabled) {
       setWicketAlertsEnabled(false);
+      localStorage.removeItem(WICKET_ALERTS_KEY);
+      try {
+        if ("serviceWorker" in navigator && "PushManager" in window) {
+          const reg = await navigator.serviceWorker.ready;
+          const existing = await reg.pushManager.getSubscription();
+          if (existing) {
+            await api.unsubscribePush(existing.endpoint).catch(() => {});
+            await existing.unsubscribe().catch(() => {});
+          }
+        }
+      } catch {
+        // Ignore cleanup failure
+      }
+      showWicketToast("Wicket push notifications disabled.", 3000);
       return;
     }
+
     if (!("Notification" in window)) {
-      setWicketToast("Browser notifications are unavailable; in-app wicket banners remain active.");
+      showWicketToast("Browser notifications unavailable here; in-app wicket banners remain active.");
       setWicketAlertsEnabled(true);
       return;
     }
+
     const permission = await Notification.requestPermission();
-    if (permission === "granted") {
-      setWicketAlertsEnabled(true);
-      const endpoint = `local-sw://${window.location.host}/${selectedMatchId}/${Date.now()}`;
-      void api.subscribePush(selectedMatchId, endpoint, token).catch(() => {});
-    } else {
-      setWicketToast("Notification permission denied; using in-app wicket alerts instead.");
-      window.setTimeout(() => setWicketToast(null), 4000);
+    if (permission !== "granted") {
+      showWicketToast("Notification permission denied; using in-app wicket alerts instead.", 4000);
+      return;
     }
+
+    setWicketAlertsEnabled(true);
+    localStorage.setItem(WICKET_ALERTS_KEY, "1");
+
+    if ("serviceWorker" in navigator && "PushManager" in window) {
+      try {
+        const [reg, vapid] = await Promise.all([
+          navigator.serviceWorker.ready,
+          api.getVapidPublicKey(),
+        ]);
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(vapid.publicKey),
+          });
+        }
+        const json = sub.toJSON();
+        if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
+          await api.subscribePush(
+            selectedMatchId,
+            {
+              endpoint: json.endpoint,
+              keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+            },
+            token
+          );
+          showWicketToast(
+            `Background Web Push active for ${selectedMatchId.toUpperCase()} wickets (works even if tab is closed).`,
+            5000
+          );
+          return;
+        }
+      } catch {
+        // Fall through to local service-worker notification mode if push service rejects (e.g. restrictive profile)
+      }
+    }
+
+    const endpoint = `local-sw://${window.location.host}/${selectedMatchId}/${Date.now()}`;
+    void api.subscribePush(selectedMatchId, endpoint, token).catch(() => {});
+    const isIosSafariTab =
+      pwaInstall.isIos && !pwaInstall.isInstalled;
+    showWicketToast(
+      isIosSafariTab
+        ? "In-app & SW wicket alerts ON. On iPhone/iPad, tap Share -> Add to Home Screen for closed-app Web Push."
+        : "Active-tab Service Worker wicket notifications ON.",
+      5000
+    );
   };
 
   const handleAuthSuccess = (nextToken: string, nextUser: PublicUser) => {

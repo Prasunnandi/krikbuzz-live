@@ -209,12 +209,63 @@ export const api = {
       }
     ),
 
-  subscribePush: (matchId: string, endpoint: string, token?: string | null) =>
-    requestJson<{ subscribed: boolean }>("/api/notifications/subscribe", {
+  getVapidPublicKey: () =>
+    requestJson<{ publicKey: string; subject: string; webPushSupported: boolean }>(
+      "/api/notifications/vapid-public-key"
+    ),
+
+  subscribePush: (
+    matchId: string,
+    subscription: string | { endpoint: string; keys?: { p256dh?: string; auth?: string } },
+    token?: string | null
+  ) => {
+    const payload =
+      typeof subscription === "string"
+        ? { matchId, endpoint: subscription }
+        : { matchId, endpoint: subscription.endpoint, keys: subscription.keys };
+    return requestJson<{ subscribed: boolean; mode?: "web-push" | "local-sw" }>(
+      "/api/notifications/subscribe",
+      {
+        method: "POST",
+        token,
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  unsubscribePush: (endpoint: string) =>
+    requestJson<{ unsubscribed: boolean }>("/api/notifications/unsubscribe", {
       method: "POST",
-      token,
-      body: JSON.stringify({ matchId, endpoint }),
+      body: JSON.stringify({ endpoint }),
     }),
+
+  transcribeVoice: async (
+    matchId: string,
+    audioBlob: Blob
+  ): Promise<{ transcript: string; provider: string }> => {
+    const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/transcribe`, {
+      method: "POST",
+      headers: {
+        "Content-Type": audioBlob.type || "audio/webm",
+      },
+      body: audioBlob,
+    });
+    const text = await res.text();
+    let data: Record<string, unknown> = {};
+    try {
+      data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    } catch {
+      data = { error: text };
+    }
+    if (!res.ok) {
+      throw new ApiError(
+        typeof data.error === "string" ? data.error : `Transcription failed (${res.status})`,
+        res.status,
+        data
+      );
+    }
+    return data as { transcript: string; provider: string };
+  },
 
   getSystemDiagnostics: (matchId: string) =>
     requestJson<{

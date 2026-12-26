@@ -23,7 +23,7 @@ A real-time, mobile-first cricket match centre powered by **Cloudflare Workers**
 - **Cryptographic SHA-256 Delivery Hash Chain**: Server & client (`crypto.subtle`) verify unbroken `prevHash | seq | cycle | runs | wicket | score` integrity across replayed and live frames.
 - **1,500-Trial Stochastic Monte Carlo Engine**: Real-time win probability, **P10–P90 Confidence Cone** on the Worm Chart, and **Prediction Expected Value (`EV`)** optimizer (`src/shared/cricket.ts`).
 - **Two-Stage Verifiable AI `/ask` + Interactive Edge Benchmark**: Claim citation chips, numeric audit trace (`latencyMs`, `auditedNumbers`, `hallucinationBlocked`), one-click **"Test Replay"** drop simulator, **Shot-Zone Wagon Wheel**, floating crowd reactions, and live in-browser **16-Socket P50/P95/P99 Benchmark** inside `SystemInspectorModal`.
-- **Bonus · Offline Scorecard PWA, Wicket Push Alerts & Voice "Ask the Match"**: Service worker (`public/sw.js`), `localStorage` snapshot cache, notifications, Web Speech API mic input & TTS readout.
+- **Bonus · Offline Scorecard PWA, Background Wicket Web Push & Mobile/Desktop Voice "Ask the Match"**: Service worker (`public/sw.js`) + `localStorage` offline snapshot cache, RFC 8291 `aes128gcm` + VAPID `ES256` Web Push (`src/worker/webpush.ts`) for closed-tab wicket notifications, and hybrid Voice Q&A combining Web Speech API with mobile `MediaRecorder` / WAV capture + Gemini/Whisper Speech-to-Text (`POST /api/matches/:id/transcribe`) and iOS-unlocked TTS readout.
 
 ---
 
@@ -43,6 +43,9 @@ A real-time, mobile-first cricket match centre powered by **Cloudflare Workers**
 | `GET /api/matches/:id/leaderboard` | Public | Live ranked prediction leaderboard |
 | `POST /api/matches/:id/chat` | Bearer | Posts chat `{ text }` (5 msg / 10s rate limit; HTTP 422 on abuse) |
 | `POST /api/matches/:id/ask` | Public | Grounded Q&A `{ question }` -> `{ answer, grounded, provider, auditTrace, citations }` |
+| `POST /api/matches/:id/transcribe` | Public | Mobile/desktop microphone audio -> Gemini/Whisper STT `{ transcript, provider }` |
+| `GET /api/notifications/vapid-public-key` | Public | Returns persistent P-256 VAPID public key for browser `PushManager.subscribe` |
+| `POST /api/notifications/subscribe` | Optional | Stores `PushSubscription` (`endpoint`, `keys.p256dh`, `keys.auth`) for wicket Web Push |
 | `GET /api/matches/:id/system` | Public | Live DO & `RelayHub` shard topology, SHA-256 ledger tip, AI models & verified fact sheet |
 | `POST /api/matches/:id/simulate` | Admin | Emits simulated delivery (`{}` / `{ count }` / `{ runs, isWicket, ... }` / `{ action }`) |
 

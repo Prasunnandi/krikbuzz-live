@@ -108,6 +108,37 @@ async function run() {
       }
     }
   }
+
+  // 4. Verify Complete Bonus Web Push VAPID + Subscribe/Unsubscribe & Mobile Voice Transcribe route
+  const vapidRes = await jsonFetch("/api/notifications/vapid-public-key");
+  assert.equal(vapidRes.status, 200);
+  assert.ok(typeof vapidRes.data.publicKey === "string" && vapidRes.data.publicKey.length > 40);
+
+  const testSubEndpoint = `https://updates.push.services.mozilla.com/wpush/v2/test-${Date.now()}`;
+  const kp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const rawPub = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
+  const authBytes = crypto.getRandomValues(new Uint8Array(16));
+  const toB64Url = (b) =>
+    Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+
+  const subRes = await jsonFetch("/api/notifications/subscribe", {
+    method: "POST",
+    body: JSON.stringify({
+      matchId: "demo",
+      endpoint: testSubEndpoint,
+      keys: { p256dh: toB64Url(rawPub), auth: toB64Url(authBytes) },
+    }),
+  });
+  assert.equal(subRes.status, 201);
+  assert.equal(subRes.data.mode, "web-push");
+
+  const unsubRes = await jsonFetch("/api/notifications/unsubscribe", {
+    method: "POST",
+    body: JSON.stringify({ endpoint: testSubEndpoint }),
+  });
+  assert.equal(unsubRes.status, 200);
+  assert.equal(unsubRes.data.unsubscribed, true);
+  console.log("✓ Bonus Complete Web Push VAPID + Subscribe/Unsubscribe verified live");
 }
 
 run().catch((err) => {

@@ -128,7 +128,7 @@ export function FanChatPanel({
       )}
 
       {user ? (
-        <form onSubmit={handleSubmit} className="flex gap-2">
+        <form onSubmit={handleSubmit} className="flex w-full min-w-0 gap-2">
           <label htmlFor="fan-chat-input" className="sr-only">
             Send a chat message
           </label>
@@ -138,14 +138,14 @@ export function FanChatPanel({
             maxLength={500}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Cheer, banter, or call the next boundary..."
-            className="surface-card flex-1 rounded-xl px-3 py-2 text-xs placeholder:text-slate-500"
+            placeholder="Cheer, banter, or call next shot..."
+            className="surface-card min-w-0 flex-1 rounded-xl px-3 py-2 text-base placeholder:text-slate-500 sm:text-xs"
           />
           <button
             type="submit"
             disabled={sending || !text.trim()}
             aria-label="Send message"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
           >
             <Send className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Send</span>

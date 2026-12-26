@@ -336,6 +336,16 @@ export async function getMatchById(db: D1Database, matchId: string): Promise<Mat
   return row ? mapMatchRow(row) : null;
 }
 
+export interface PushSubscriptionRow {
+  id: string;
+  userId: string | null;
+  matchId: string;
+  endpoint: string;
+  p256dh: string | null;
+  auth: string | null;
+  createdAt: string;
+}
+
 export async function savePushSubscription(
   db: D1Database,
   input: {
@@ -352,7 +362,11 @@ export async function savePushSubscription(
     .prepare(
       `INSERT INTO push_subscriptions (id, user_id, match_id, endpoint, p256dh, auth, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(endpoint) DO UPDATE SET match_id = excluded.match_id, user_id = excluded.user_id`
+       ON CONFLICT(endpoint) DO UPDATE SET
+         match_id = excluded.match_id,
+         user_id = COALESCE(excluded.user_id, push_subscriptions.user_id),
+         p256dh = excluded.p256dh,
+         auth = excluded.auth`
     )
     .bind(
       id,
@@ -364,4 +378,39 @@ export async function savePushSubscription(
       now
     )
     .run();
+}
+
+export async function deletePushSubscription(db: D1Database, endpoint: string): Promise<void> {
+  await db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(endpoint).run();
+}
+
+export async function listPushSubscriptionsForMatch(
+  db: D1Database,
+  matchId: string
+): Promise<PushSubscriptionRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, user_id, match_id, endpoint, p256dh, auth, created_at
+       FROM push_subscriptions
+       WHERE match_id = ? AND p256dh IS NOT NULL AND auth IS NOT NULL AND endpoint LIKE 'https://%'`
+    )
+    .bind(matchId)
+    .all<{
+      id: string;
+      user_id: string | null;
+      match_id: string;
+      endpoint: string;
+      p256dh: string | null;
+      auth: string | null;
+      created_at: string;
+    }>();
+  return (results ?? []).map((r) => ({
+    id: r.id,
+    userId: r.user_id,
+    matchId: r.match_id,
+    endpoint: r.endpoint,
+    p256dh: r.p256dh,
+    auth: r.auth,
+    createdAt: r.created_at,
+  }));
 }

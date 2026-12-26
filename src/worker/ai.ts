@@ -82,31 +82,38 @@ async function callGemini(
 ): Promise<string | null> {
   // Support both Google Interactions API keys (`AQ....`) and standard AIza keys
   if (apiKey.startsWith("AQ.")) {
-    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify({
-        model: "gemini-3.5-flash-lite",
-        input: `${system}\n\n${user}`,
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      steps?: Array<{
-        type?: string;
-        content?: Array<{ type?: string; text?: string }>;
-      }>;
-    };
-    const modelStep = data.steps?.find((s) => s.type === "model_output");
-    const textPart = modelStep?.content?.find((c) => typeof c.text === "string");
-    return textPart?.text?.trim() ?? null;
+    for (const model of ["gemini-3.5-flash-lite", "gemini-4-hydrogen"]) {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          model,
+          input: `${system}\n\n${user}`,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        outputs?: Array<{ text?: string }>;
+        steps?: Array<{
+          type?: string;
+          content?: Array<{ type?: string; text?: string }>;
+        }>;
+      };
+      const textPart =
+        data.outputs?.find((o) => typeof o.text === "string")?.text ??
+        data.steps
+          ?.find((s) => s.type === "model_output")
+          ?.content?.find((c) => typeof c.text === "string")?.text;
+      if (textPart?.trim()) return textPart.trim();
+    }
+    return null;
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -234,13 +241,9 @@ export async function generateAiBallCommentary(
   hasLiveViewers: boolean
 ): Promise<{ commentary: string; aiGenerated: boolean }> {
   const fallback = generateGroundedCommentary(ball);
-  const hasExternalKey = Boolean(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY);
 
-  // Never call AI if nobody is watching demo; protect free Workers AI quota if no external key
-  if (!hasLiveViewers) {
-    return { commentary: fallback, aiGenerated: false };
-  }
-  if (!hasExternalKey && !canUseWorkersAiForCommentary()) {
+  // Throttle per-ball LLM commentary calls even with external keys so interactive Ask/Voice quota is preserved
+  if (!hasLiveViewers || !canUseWorkersAiForCommentary()) {
     return { commentary: fallback, aiGenerated: false };
   }
 
@@ -549,4 +552,168 @@ Include exact verified runs, balls, overs, and wickets. Never invent any numbers
     return baseline;
   }
   return baseline;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    parts.push(String.fromCharCode(...slice));
+  }
+  return btoa(parts.join(""));
+}
+
+async function transcribeWithGemini(
+  apiKey: string,
+  base64Audio: string,
+  contentType: string
+): Promise<{ transcript: string; provider: string } | null> {
+  const rawMime = contentType.split(";")[0].trim().toLowerCase();
+  const mimeType =
+    rawMime === "audio/webm" ||
+    rawMime === "audio/wav" ||
+    rawMime === "audio/mp4" ||
+    rawMime === "audio/ogg" ||
+    rawMime === "audio/mpeg" ||
+    rawMime === "audio/aac"
+      ? rawMime
+      : "audio/webm";
+  const prompt =
+    "Transcribe the spoken cricket question accurately as plain text only.";
+
+  for (const genModel of [
+    "gemini-3.5-transcribe",
+    "gemini-transcribe-1",
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
+  ]) {
+    try {
+      const endpoint = apiKey.startsWith("AQ.")
+        ? `https://generativelanguage.googleapis.com/v1beta/models/${genModel}:generateContent`
+        : `https://generativelanguage.googleapis.com/v1beta/models/${genModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (apiKey.startsWith("AQ.")) headers["x-goog-api-key"] = apiKey;
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: mimeType, data: base64Audio } },
+              ],
+            },
+          ],
+          generationConfig: { maxOutputTokens: 120, temperature: 0 },
+        }),
+        signal: AbortSignal.timeout(7000),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          candidates?: Array<{
+            content?: {
+              parts?: Array<{
+                text?: string;
+                audioTranscription?: { text?: string };
+              }>;
+            };
+          }>;
+        };
+        const part = data.candidates?.[0]?.content?.parts?.[0];
+        const text = (part?.audioTranscription?.text ?? part?.text)?.trim();
+        if (text) return { transcript: text, provider: genModel };
+      } else {
+        console.error("[STT] gemini generateContent status:", genModel, res.status, await res.text());
+      }
+    } catch (err) {
+      console.error("[STT] gemini generateContent error:", genModel, err);
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Transcribes mobile/desktop microphone audio via dedicated Gemini audio models,
+ * Groq Whisper, or Cloudflare Workers AI Whisper.
+ */
+export async function transcribeAudioQuestion(
+  env: Env,
+  audioBytes: Uint8Array,
+  contentType = "audio/wav"
+): Promise<{ transcript: string; provider: string } | null> {
+  if (audioBytes.length < 64) return null;
+
+  const base64Audio = bytesToBase64(audioBytes);
+
+  if (env.GEMINI_API_KEY) {
+    const geminiResult = await transcribeWithGemini(env.GEMINI_API_KEY, base64Audio, contentType);
+    if (geminiResult) return geminiResult;
+  }
+
+  if (env.AI) {
+    try {
+      const turbo = (await env.AI.run(
+        "@cf/openai/whisper-large-v3-turbo" as Parameters<Ai["run"]>[0],
+        { audio: base64Audio } as never
+      )) as { text?: string };
+      const text = turbo?.text?.trim();
+      if (text) {
+        return { transcript: text, provider: "@cf/openai/whisper-large-v3-turbo" };
+      }
+    } catch (err) {
+      console.error("[STT] whisper-large-v3-turbo error:", err);
+    }
+  }
+
+  if (env.GROQ_API_KEY) {
+    try {
+      const form = new FormData();
+      const copy = new Uint8Array(audioBytes.byteLength);
+      copy.set(audioBytes);
+      const ext = contentType.includes("mp4")
+        ? "m4a"
+        : contentType.includes("wav")
+          ? "wav"
+          : contentType.includes("ogg")
+            ? "ogg"
+            : "webm";
+      form.append("file", new Blob([copy.buffer], { type: contentType }), `voice.${ext}`);
+      form.append("model", "whisper-large-v3-turbo");
+      form.append("language", "en");
+      const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.GROQ_API_KEY}` },
+        body: form,
+        signal: AbortSignal.timeout(8000),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { text?: string };
+        const text = data.text?.trim();
+        if (text) return { transcript: text, provider: "groq-whisper-large-v3-turbo" };
+      }
+    } catch (err) {
+      console.error("[STT] groq whisper error:", err);
+    }
+  }
+
+  if (env.AI) {
+    try {
+      const std = (await env.AI.run("@cf/openai/whisper" as Parameters<Ai["run"]>[0], {
+        audio: Array.from(audioBytes),
+      } as never)) as { text?: string };
+      const text = std?.text?.trim();
+      if (text) {
+        return { transcript: text, provider: "@cf/openai/whisper" };
+      }
+    } catch (err) {
+      console.error("[STT] whisper error:", err);
+    }
+  }
+
+  return null;
 }

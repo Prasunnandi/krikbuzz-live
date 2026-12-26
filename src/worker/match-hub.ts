@@ -38,6 +38,7 @@ import {
 } from "./ai.ts";
 import { buildVerifiedFactSheet } from "../shared/ai-grounding.ts";
 import type { Env } from "./env.ts";
+import { sendWicketPushNotifications } from "./webpush.ts";
 
 interface SqlBallRow {
   [key: string]: SqlStorageValue;
@@ -675,6 +676,14 @@ export class MatchHub extends DurableObject<Env> {
     this.broadcast({ type: "innings_summary", summary: aiSummary });
   }
 
+  private async dispatchWicketPushAsync(ball: BallEvent): Promise<void> {
+    try {
+      await sendWicketPushNotifications(this.env, this.matchId, ball);
+    } catch {
+      // Push failures must never impact live WebSocket ball processing
+    }
+  }
+
   async emitNextBall(override?: SimulateBallOverride): Promise<BallEvent | null> {
     let scorecard = this.getScorecard();
     if (scorecard.isMatchCompleted) {
@@ -770,7 +779,10 @@ export class MatchHub extends DurableObject<Env> {
       }
     }
 
-    // 4. Non-blocking async AI 1-line commentary upgrade
+    // 4. Non-blocking async AI 1-line commentary upgrade & Web Push wicket alerts
+    if (ball.isWicket) {
+      this.ctx.waitUntil(this.dispatchWicketPushAsync(ball));
+    }
     if (this.hasActiveViewers()) {
       this.ctx.waitUntil(this.enrichBallCommentaryAsync(ball));
     }

@@ -27,6 +27,13 @@ import {
   simulateNextBall,
 } from "../src/shared/simulator.ts";
 import type { BallEvent } from "../src/shared/types.ts";
+import {
+  base64UrlDecode,
+  base64UrlEncode,
+  buildVapidAuthorizationHeader,
+  encryptWebPushPayload,
+  generateVapidKeyPair,
+} from "../src/worker/webpush.ts";
 
 describe("Cricket Scoring & Overs Math (M2)", () => {
   it("counts legal balls only for overs display while including extras in run rate", () => {
@@ -308,5 +315,103 @@ describe("Cryptographic Ledger, Monte Carlo Simulator & Two-Stage AI Citations",
     const audit = auditAnswerClaims(topAns, factSheet, null);
     expect(audit.auditedNumbers.length).toBeGreaterThan(0);
     expect(audit.citations.some((c) => c.label.includes("Top Scorer"))).toBe(true);
+  });
+});
+
+describe("Complete Web Push Cryptography (VAPID ES256 + RFC 8291 aes128gcm)", () => {
+  const ab = (bytes: Uint8Array): ArrayBuffer => {
+    const out = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(out).set(bytes);
+    return out;
+  };
+
+  it("generates verifiable VAPID ES256 JWTs and round-trip RFC 8291 encrypted push payloads", async () => {
+    const vapid = await generateVapidKeyPair("mailto:test@krikbuzz.live");
+    expect(base64UrlDecode(vapid.publicKey).length).toBe(65);
+
+    const endpoint = "https://fcm.googleapis.com/fcm/send/test-sub-token";
+    const authHeader = await buildVapidAuthorizationHeader(endpoint, vapid);
+    expect(authHeader.startsWith("vapid t=")).toBe(true);
+    const match = /^vapid t=([^,]+), k=([^\s]+)$/.exec(authHeader);
+    expect(match).not.toBeNull();
+    const jwt = match![1];
+    const [hPart, pPart, sigPart] = jwt.split(".");
+    const verifiedPubKey = await crypto.subtle.importKey(
+      "raw",
+      ab(base64UrlDecode(match![2])),
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"]
+    );
+    const sigOk = await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      verifiedPubKey,
+      ab(base64UrlDecode(sigPart)),
+      ab(new TextEncoder().encode(`${hPart}.${pPart}`))
+    );
+    expect(sigOk).toBe(true);
+
+    // Simulate subscriber P-256 ECDH keypair + 16-byte auth secret and decrypt the payload
+    const uaPair = (await crypto.subtle.generateKey(
+      { name: "ECDH", namedCurve: "P-256" },
+      true,
+      ["deriveBits"]
+    )) as CryptoKeyPair;
+    const uaRaw = new Uint8Array((await crypto.subtle.exportKey("raw", uaPair.publicKey)) as ArrayBuffer);
+    const authSecret = crypto.getRandomValues(new Uint8Array(16));
+
+    const payloadObj = { type: "WICKET_ALERT", seq: 42, title: "WICKET! IND 88/2" };
+    const encrypted = await encryptWebPushPayload(
+      JSON.stringify(payloadObj),
+      base64UrlEncode(uaRaw),
+      base64UrlEncode(authSecret)
+    );
+
+    const salt = encrypted.slice(0, 16);
+    const idLen = encrypted[20];
+    expect(idLen).toBe(65);
+    const asPublic = encrypted.slice(21, 21 + 65);
+    const ciphertext = encrypted.slice(21 + 65);
+
+    const asKey = await crypto.subtle.importKey(
+      "raw",
+      ab(asPublic),
+      { name: "ECDH", namedCurve: "P-256" },
+      true,
+      []
+    );
+    const ecdhSecret = await crypto.subtle.deriveBits(
+      { name: "ECDH", public: asKey },
+      uaPair.privateKey,
+      256
+    );
+    const te = new TextEncoder();
+    const keyInfo = new Uint8Array([...te.encode("WebPush: info\0"), ...uaRaw, ...asPublic]);
+    const ecdhHkdf = await crypto.subtle.importKey("raw", ecdhSecret, "HKDF", false, ["deriveBits"]);
+    const ikm = await crypto.subtle.deriveBits(
+      { name: "HKDF", hash: "SHA-256", salt: ab(authSecret), info: ab(keyInfo) },
+      ecdhHkdf,
+      256
+    );
+    const ikmHkdf = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+    const [cek, nonce] = await Promise.all([
+      crypto.subtle.deriveBits(
+        { name: "HKDF", hash: "SHA-256", salt: ab(salt), info: ab(te.encode("Content-Encoding: aes128gcm\0")) },
+        ikmHkdf,
+        128
+      ),
+      crypto.subtle.deriveBits(
+        { name: "HKDF", hash: "SHA-256", salt: ab(salt), info: ab(te.encode("Content-Encoding: nonce\0")) },
+        ikmHkdf,
+        96
+      ),
+    ]);
+    const aesKey = await crypto.subtle.importKey("raw", cek, { name: "AES-GCM" }, false, ["decrypt"]);
+    const decrypted = new Uint8Array(
+      await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, aesKey, ab(ciphertext))
+    );
+    expect(decrypted[decrypted.length - 1]).toBe(0x02);
+    const decodedJson = JSON.parse(new TextDecoder().decode(decrypted.slice(0, -1)));
+    expect(decodedJson).toEqual(payloadObj);
   });
 });
