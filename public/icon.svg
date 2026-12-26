@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#0B1220"/>
+  <rect x="6" y="6" width="116" height="116" rx="22" stroke="#10B981" stroke-opacity="0.35" stroke-width="3"/>
+  <circle cx="64" cy="64" r="36" fill="#DC2626"/>
+  <circle cx="64" cy="64" r="36" fill="url(#seamGrad)" fill-opacity="0.3"/>
+  <path d="M40 38C56 54 56 74 40 90" stroke="#F8FAFC" stroke-width="3" stroke-dasharray="5 4" stroke-linecap="round"/>
+  <path d="M88 38C72 54 72 74 88 90" stroke="#F8FAFC" stroke-width="3" stroke-dasharray="5 4" stroke-linecap="round"/>
+  <circle cx="96" cy="30" r="10" fill="#10B981"/>
+  <defs>
+    <linearGradient id="seamGrad" x1="28" y1="28" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#000000"/>
+    </linearGradient>
+  </defs>
+</svg>

@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import {
+  answerMatchQuestionDeterministic,
+  buildVerifiedFactSheet,
+  detectUntrackedQuestion,
+  moderateChatDeterministic,
+  validateLlmAnswerGrounding,
+} from "../src/shared/ai-grounding.ts";
+import {
+  buildMatchScorecard,
+  computeBucket,
+  computeOversDisplay,
+  computeRunRate,
+  isOverLockedForPrediction,
+  scorePrediction,
+} from "../src/shared/cricket.ts";
+import {
+  generateGroundedInningsSummary,
+  getFixturePreset,
+  simulateNextBall,
+} from "../src/shared/simulator.ts";
+import type { BallEvent } from "../src/shared/types.ts";
+
+describe("Cricket Scoring & Overs Math (M2)", () => {
+  it("counts legal balls only for overs display while including extras in run rate", () => {
+    expect(computeOversDisplay(0)).toBe("0.0");
+    expect(computeOversDisplay(1)).toBe("0.1");
+    expect(computeOversDisplay(6)).toBe("1.0");
+    expect(computeOversDisplay(14)).toBe("2.2");
+    expect(computeRunRate(24, 12)).toBe(12);
+    expect(computeRunRate(0, 0)).toBe(0);
+  });
+
+  it("handles wides and no-balls without advancing legal ball count", () => {
+    const fixture = getFixturePreset(0);
+    const meta = {
+      matchId: "demo",
+      matchCycle: 1,
+      oversLimit: 10,
+      teamA: fixture.teamA.name,
+      teamB: fixture.teamB.name,
+      teamAShort: fixture.teamA.short,
+      teamBShort: fixture.teamB.short,
+    };
+
+    const balls: BallEvent[] = [];
+    let sc = buildMatchScorecard(balls, meta);
+
+    // Ball 1: Wide (1 extra, 0 legal balls)
+    const b1 = simulateNextBall(sc, balls, 1, fixture, { extraType: "wide", extras: 1 });
+    expect(b1.isLegal).toBe(false);
+    expect(b1.overDisplay).toBe("0.0");
+    expect(b1.teamScore).toBe(1);
+    balls.push(b1);
+    sc = buildMatchScorecard(balls, meta);
+    expect(sc.overStarted).toBe(true);
+    expect(sc.currentOver).toBe(1);
+
+    // Ball 2: Legal 4 runs (now 0.1)
+    const b2 = simulateNextBall(sc, balls, 2, fixture, { runs: 4 });
+    expect(b2.isLegal).toBe(true);
+    expect(b2.overDisplay).toBe("0.1");
+    expect(b2.teamScore).toBe(5);
+    balls.push(b2);
+    sc = buildMatchScorecard(balls, meta);
+    expect(sc.innings[0].runs).toBe(5);
+    expect(sc.innings[0].overs).toBe("0.1");
+    expect(sc.innings[0].extras.wides).toBe(1);
+  });
+});
+
+describe("Over Prediction Locking & Scoring (M4)", () => {
+  it("computes buckets and awards 10 for exact, 3 for adjacent, 0 otherwise", () => {
+    expect(computeBucket(0)).toBe("0-5");
+    expect(computeBucket(5)).toBe("0-5");
+    expect(computeBucket(6)).toBe("6-10");
+    expect(computeBucket(10)).toBe("6-10");
+    expect(computeBucket(11)).toBe("11+");
+
+    expect(scorePrediction("0-5", 4)).toBe(10);
+    expect(scorePrediction("0-5", 8)).toBe(3);
+    expect(scorePrediction("0-5", 14)).toBe(0);
+
+    expect(scorePrediction("6-10", 9)).toBe(10);
+    expect(scorePrediction("6-10", 2)).toBe(3);
+    expect(scorePrediction("6-10", 15)).toBe(3);
+
+    expect(scorePrediction("11+", 18)).toBe(10);
+    expect(scorePrediction("11+", 7)).toBe(3);
+    expect(scorePrediction("11+", 3)).toBe(0);
+  });
+
+  it("locks over predictions as soon as the over starts", () => {
+    const fixture = getFixturePreset(0);
+    const meta = {
+      matchId: "demo",
+      matchCycle: 1,
+      oversLimit: 10,
+      teamA: fixture.teamA.name,
+      teamB: fixture.teamB.name,
+      teamAShort: fixture.teamA.short,
+      teamBShort: fixture.teamB.short,
+    };
+
+    const balls: BallEvent[] = [];
+    let sc = buildMatchScorecard(balls, meta);
+    // Before ball 1, Over 1 is open
+    expect(isOverLockedForPrediction(sc, 1, 1).locked).toBe(false);
+
+    // Bowl ball 1 -> Over 1 locks immediately, Over 2 stays open
+    balls.push(simulateNextBall(sc, balls, 1, fixture, { runs: 1 }));
+    sc = buildMatchScorecard(balls, meta);
+    expect(isOverLockedForPrediction(sc, 1, 1).locked).toBe(true);
+    expect(isOverLockedForPrediction(sc, 1, 2).locked).toBe(false);
+  });
+});
+
+describe("AI Grounding, Refusal & Moderation (M5, M6, G2)", () => {
+  it("refuses untracked stats like bowling speed or weather and validates grounded numbers", () => {
+    const fixture = getFixturePreset(0);
+    const meta = {
+      matchId: "demo",
+      matchCycle: 1,
+      oversLimit: 10,
+      teamA: fixture.teamA.name,
+      teamB: fixture.teamB.name,
+      teamAShort: fixture.teamA.short,
+      teamBShort: fixture.teamB.short,
+    };
+
+    const balls: BallEvent[] = [];
+    let sc = buildMatchScorecard(balls, meta);
+    for (let i = 1; i <= 6; i++) {
+      const b = simulateNextBall(sc, balls, i, fixture, { runs: i === 6 ? 6 : 2 });
+      balls.push(b);
+      sc = buildMatchScorecard(balls, meta);
+    }
+
+    const factSheet = buildVerifiedFactSheet(sc);
+    expect(detectUntrackedQuestion("What was Bumrah's bowling speed in kmph?")).not.toBeNull();
+    expect(detectUntrackedQuestion("What is the stadium weather forecast?")).not.toBeNull();
+
+    const topScorerAnswer = answerMatchQuestionDeterministic("Who is the top scorer?", factSheet);
+    expect(topScorerAnswer).toContain("runs");
+    expect(validateLlmAnswerGrounding("Top scorer has 16 runs in 6 balls.", factSheet)).toBe(true);
+    // Reject hallucinated number 149 km/h or invented 99 runs
+    expect(validateLlmAnswerGrounding("He scored 99 runs at 149 km/h.", factSheet)).toBe(false);
+
+    const summary = generateGroundedInningsSummary(sc, 1);
+    expect(summary).not.toBeNull();
+    expect(summary?.highlights.length).toBe(3);
+  });
+
+  it("blocks abusive chat messages deterministically while allowing cricket banter", () => {
+    expect(moderateChatDeterministic("What a six by Virat! Go India!").safe).toBe(true);
+    expect(moderateChatDeterministic("You are a complete asshole").safe).toBe(false);
+    expect(moderateChatDeterministic("Join scam http://bit.ly/free").safe).toBe(false);
+  });
+});

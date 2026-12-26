@@ -1,0 +1,209 @@
+import type {
+  AuthResponse,
+  BallEvent,
+  ChatMessage,
+  InningsSummaryRecord,
+  LeaderboardEntry,
+  MatchInfo,
+  MatchScorecard,
+  PredictionBucket,
+  PredictionRecord,
+  PublicUser,
+} from "../../shared/types.ts";
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  retryAfterMs?: number;
+
+  constructor(message: string, status: number, extra?: { code?: string; retryAfterMs?: number }) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = extra?.code;
+    this.retryAfterMs = extra?.retryAfterMs;
+  }
+}
+
+const TOKEN_KEY = "krikbuzz_auth_token";
+const USER_KEY = "krikbuzz_auth_user";
+
+export function loadStoredAuth(): { token: string | null; user: PublicUser | null } {
+  try {
+    const token = localStorage.getItem(TOKEN_KEY);
+    const rawUser = localStorage.getItem(USER_KEY);
+    const user = rawUser ? (JSON.parse(rawUser) as PublicUser) : null;
+    return { token, user };
+  } catch {
+    return { token: null, user: null };
+  }
+}
+
+export function saveStoredAuth(token: string | null, user: PublicUser | null): void {
+  try {
+    if (token && user) {
+      localStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+    }
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export interface MatchSnapshotPayload {
+  match: MatchInfo;
+  scorecard: MatchScorecard;
+  inningsSummaries: InningsSummaryRecord[];
+  leaderboard: LeaderboardEntry[];
+  chat: ChatMessage[];
+  recentBalls: BallEvent[];
+  connectedClients: number;
+  cachedAt?: string;
+}
+
+export function saveOfflineSnapshot(matchId: string, payload: MatchSnapshotPayload): void {
+  try {
+    localStorage.setItem(
+      `krikbuzz_offline_${matchId}`,
+      JSON.stringify({ ...payload, cachedAt: new Date().toISOString() })
+    );
+  } catch {
+    // ignore
+  }
+}
+
+export function loadOfflineSnapshot(matchId: string): MatchSnapshotPayload | null {
+  try {
+    const raw = localStorage.getItem(`krikbuzz_offline_${matchId}`);
+    return raw ? (JSON.parse(raw) as MatchSnapshotPayload) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function requestJson<T>(
+  path: string,
+  options: RequestInit & { token?: string | null } = {}
+): Promise<T> {
+  const { token, headers, ...rest } = options;
+  const reqHeaders = new Headers(headers);
+  if (!reqHeaders.has("Content-Type") && rest.body) {
+    reqHeaders.set("Content-Type", "application/json");
+  }
+  if (token) {
+    reqHeaders.set("Authorization", `Bearer ${token}`);
+  }
+
+  const res = await fetch(path, { ...rest, headers: reqHeaders });
+  const text = await res.text();
+  let data: Record<string, unknown> = {};
+  try {
+    data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    data = { error: text || `Request failed with status ${res.status}` };
+  }
+
+  if (!res.ok) {
+    throw new ApiError(
+      typeof data.error === "string" ? data.error : `HTTP ${res.status}`,
+      res.status,
+      {
+        code: typeof data.code === "string" ? data.code : undefined,
+        retryAfterMs: typeof data.retryAfterMs === "number" ? data.retryAfterMs : undefined,
+      }
+    );
+  }
+  return data as T;
+}
+
+export const api = {
+  health: () => requestJson<{ status: string }>("/api/health"),
+
+  signup: (payload: { email: string; password: string; name: string }) =>
+    requestJson<AuthResponse>("/api/auth/signup", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  login: (payload: { email: string; password: string }) =>
+    requestJson<AuthResponse>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  me: (token: string) => requestJson<{ user: PublicUser }>("/api/auth/me", { token }),
+
+  listMatches: () => requestJson<{ matches: MatchInfo[] }>("/api/matches"),
+
+  getMatchSnapshot: (matchId: string) =>
+    requestJson<MatchSnapshotPayload>(`/api/matches/${encodeURIComponent(matchId)}`),
+
+  getBallsSince: (matchId: string, since: number) =>
+    requestJson<{ balls: BallEvent[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}`
+    ),
+
+  getPredictions: (matchId: string, token: string) =>
+    requestJson<{ predictions: PredictionRecord[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+      { token }
+    ),
+
+  submitPrediction: (
+    matchId: string,
+    token: string,
+    payload: { innings: number; over: number; bucket: PredictionBucket }
+  ) =>
+    requestJson<{ prediction: PredictionRecord }>(
+      `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+      {
+        method: "POST",
+        token,
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  getLeaderboard: (matchId: string) =>
+    requestJson<{ leaderboard: LeaderboardEntry[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/leaderboard`
+    ),
+
+  postChat: (matchId: string, token: string, text: string) =>
+    requestJson<{ message: ChatMessage }>(
+      `/api/matches/${encodeURIComponent(matchId)}/chat`,
+      {
+        method: "POST",
+        token,
+        body: JSON.stringify({ text }),
+      }
+    ),
+
+  askMatch: (matchId: string, question: string) =>
+    requestJson<{ answer: string; grounded: boolean; provider: string }>(
+      `/api/matches/${encodeURIComponent(matchId)}/ask`,
+      {
+        method: "POST",
+        body: JSON.stringify({ question }),
+      }
+    ),
+
+  simulate: (matchId: string, token: string, payload: Record<string, unknown> = {}) =>
+    requestJson<{ simulated?: number; ball?: BallEvent; scorecard: MatchScorecard }>(
+      `/api/matches/${encodeURIComponent(matchId)}/simulate`,
+      {
+        method: "POST",
+        token,
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  subscribePush: (matchId: string, endpoint: string, token?: string | null) =>
+    requestJson<{ subscribed: boolean }>("/api/notifications/subscribe", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ matchId, endpoint }),
+    }),
+};

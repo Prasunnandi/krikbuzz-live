@@ -1,0 +1,239 @@
+import { Sparkles, Trophy, Zap } from "lucide-react";
+import type {
+  InningsSummaryRecord,
+  MatchInfo,
+  MatchScorecard,
+} from "../../shared/types.ts";
+
+interface ScoreboardHeroProps {
+  match: MatchInfo | null;
+  scorecard: MatchScorecard;
+  inningsSummaries: InningsSummaryRecord[];
+  offlineCachedAt: string | null;
+}
+
+export function ScoreboardHero({
+  match,
+  scorecard,
+  inningsSummaries,
+  offlineCachedAt,
+}: ScoreboardHeroProps) {
+  const activeInn =
+    scorecard.innings.find((i) => i.innings === scorecard.currentInnings) ??
+    scorecard.innings[0];
+  const inn1 = scorecard.innings.find((i) => i.innings === 1);
+  const strikerStats = activeInn?.batsmen.find((b) => b.name === scorecard.activeStriker);
+  const nonStrikerStats = activeInn?.batsmen.find((b) => b.name === scorecard.activeNonStriker);
+  const bowlerStats = activeInn?.bowlers.find((b) => b.name === scorecard.activeBowler);
+
+  const badgeTone = (label: string, isWicket: boolean, isBoundary: boolean) => {
+    if (isWicket) return "bg-rose-500 text-white border-rose-400";
+    if (label === "6") return "bg-amber-400 text-slate-950 border-amber-300 font-extrabold";
+    if (isBoundary) return "bg-emerald-500 text-slate-950 border-emerald-400 font-extrabold";
+    if (label.includes("wd") || label.includes("nb"))
+      return "bg-amber-500/20 text-amber-300 border-amber-500/40";
+    return "surface-elevated text-slate-200";
+  };
+
+  return (
+    <section aria-label="Live match scoreboard" className="space-y-3">
+      {offlineCachedAt && (
+        <div
+          role="status"
+          className="flex items-center justify-between rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200"
+        >
+          <span>
+            Offline PWA Mode · Viewing cached scorecard from{" "}
+            {new Date(offlineCachedAt).toLocaleTimeString()}
+          </span>
+        </div>
+      )}
+
+      <div className="surface-card relative overflow-hidden rounded-2xl p-4 sm:p-5">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-500/10 blur-3xl"
+        />
+
+        {/* Match Title & Meta */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/70 pb-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-medium text-emerald-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider">
+                <Zap className="h-3 w-3" />
+                {match?.isAlwaysLive ? "Always Live" : "Live"}
+              </span>
+              <span className="text-muted-token">
+                {match?.series ?? "Krikbuzz Series"} · Cycle #{scorecard.matchCycle}
+              </span>
+            </div>
+            <h1 className="mt-1 text-base font-bold tracking-tight sm:text-lg">
+              {scorecard.teamA} vs {scorecard.teamB}
+            </h1>
+            <p className="text-xs text-muted-token">
+              {match?.venue ?? "Stadium"} · {scorecard.oversLimit}-Over Match
+            </p>
+          </div>
+
+          <div className="text-right">
+            {scorecard.resultText ? (
+              <div className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300">
+                <Trophy className="h-4 w-4" />
+                <span>{scorecard.resultText}</span>
+              </div>
+            ) : scorecard.target !== null ? (
+              <div className="rounded-xl bg-emerald-500/10 px-3 py-1.5 text-xs">
+                <span className="text-muted-token">Target </span>
+                <span className="font-bold tabular-nums text-emerald-400">
+                  {scorecard.target}
+                </span>
+                {scorecard.requiredRuns !== null && (
+                  <span className="ml-2 font-semibold tabular-nums">
+                    · Need {scorecard.requiredRuns} in {scorecard.ballsRemaining}b
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-xl bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-300">
+                1st Innings in progress
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Main Score Row (aria-live for screen readers) */}
+        <div
+          aria-live="polite"
+          className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-center"
+        >
+          <div className="lg:col-span-5">
+            <div className="flex items-baseline gap-3">
+              <span className="rounded-lg bg-emerald-500/15 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-400">
+                {activeInn?.battingTeam}
+              </span>
+              <span className="text-xs text-muted-token">
+                Innings {scorecard.currentInnings}
+              </span>
+            </div>
+
+            <div className="mt-1.5 flex items-baseline gap-3">
+              <span className="text-4xl font-black tracking-tight tabular-nums sm:text-5xl">
+                {activeInn?.runs ?? 0}/{activeInn?.wickets ?? 0}
+              </span>
+              <div className="text-sm text-muted-token tabular-nums">
+                <span className="font-semibold text-slate-200">
+                  ({activeInn?.overs ?? "0.0"} ov)
+                </span>
+                <span className="ml-2">CRR {activeInn?.runRate.toFixed(2) ?? "0.00"}</span>
+                {scorecard.requiredRunRate !== null && (
+                  <span className="ml-2 text-amber-300">
+                    · RRR {scorecard.requiredRunRate.toFixed(2)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {scorecard.currentInnings === 2 && inn1 && (
+              <p className="mt-1 text-xs text-muted-token tabular-nums">
+                {inn1.battingTeam} 1st Inn: {inn1.runs}/{inn1.wickets} ({inn1.overs} ov)
+              </p>
+            )}
+          </div>
+
+          {/* Batters & Bowler */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:col-span-7">
+            <div className="surface-elevated rounded-xl p-3">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-token">
+                Batters on Crease
+              </p>
+              <div className="mt-1.5 space-y-1 text-xs tabular-nums">
+                <div className="flex items-center justify-between font-semibold">
+                  <span className="truncate">
+                    {scorecard.activeStriker ? `${scorecard.activeStriker} *` : "Waiting..."}
+                  </span>
+                  <span>
+                    {strikerStats
+                      ? `${strikerStats.runs} (${strikerStats.balls}) · SR ${strikerStats.strikeRate}`
+                      : "0 (0)"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-muted-token">
+                  <span className="truncate">{scorecard.activeNonStriker ?? "—"}</span>
+                  <span>
+                    {nonStrikerStats
+                      ? `${nonStrikerStats.runs} (${nonStrikerStats.balls}) · SR ${nonStrikerStats.strikeRate}`
+                      : "0 (0)"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="surface-elevated rounded-xl p-3">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-token">
+                Current Bowler & Over {scorecard.currentOver}
+              </p>
+              <div className="mt-1.5 flex items-center justify-between text-xs tabular-nums">
+                <span className="truncate font-semibold">
+                  {scorecard.activeBowler ?? "Waiting..."}
+                </span>
+                <span className="text-muted-token">
+                  {bowlerStats
+                    ? `${bowlerStats.wickets}-${bowlerStats.runs} (${bowlerStats.overs}) · Ec ${bowlerStats.economy}`
+                    : "0-0 (0.0)"}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase text-muted-token">
+                  This Over:
+                </span>
+                {scorecard.currentOverBalls.length === 0 ? (
+                  <span className="text-[11px] text-muted-token">Ready</span>
+                ) : (
+                  scorecard.currentOverBalls.map((b) => (
+                    <span
+                      key={b.seq}
+                      className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md border px-1.5 text-[11px] font-semibold tabular-nums ${badgeTone(b.label, b.isWicket, b.isBoundary)}`}
+                    >
+                      {b.label}
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* G2: AI Innings Summary Card with 3 Highlights */}
+      {inningsSummaries.length > 0 && (
+        <div className="surface-card rounded-2xl border-emerald-500/30 bg-gradient-to-r from-emerald-500/10 via-transparent to-teal-500/10 p-4">
+          {inningsSummaries.map((sum) => (
+            <div key={sum.id} className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-400">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>AI Innings {sum.innings} Summary · {sum.battingTeam}</span>
+                </div>
+                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold tabular-nums text-emerald-300">
+                  {sum.score} ({sum.overs} ov)
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-slate-200">{sum.summary}</p>
+              <ul className="grid gap-1.5 sm:grid-cols-3">
+                {sum.highlights.map((h, i) => (
+                  <li
+                    key={i}
+                    className="surface-elevated rounded-lg p-2.5 text-[11px] leading-relaxed text-slate-300"
+                  >
+                    <span className="mr-1 font-bold text-emerald-400">#{i + 1}</span>
+                    {h}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local Wrangler / Vite development (never commit real secrets)
+JWT_SECRET=dev-krikbuzz-live-jwt-secret-change-in-production
+ADMIN_SEED_PASSWORD=KrikbuzzAdmin#2026
+# Optional external LLM API keys (auto-falls back to Cloudflare Workers AI & deterministic grounding)
+GEMINI_API_KEY=
+GROQ_API_KEY=
+OPENROUTER_API_KEY=

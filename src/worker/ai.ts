@@ -1,0 +1,419 @@
+import {
+  answerMatchQuestionDeterministic,
+  buildVerifiedFactSheet,
+  detectUntrackedQuestion,
+  moderateChatDeterministic,
+  validateLlmAnswerGrounding,
+  type VerifiedMatchFactSheet,
+} from "../shared/ai-grounding.ts";
+import {
+  generateGroundedCommentary,
+  generateGroundedInningsSummary,
+} from "../shared/simulator.ts";
+import type { BallEvent, InningsSummaryRecord, MatchScorecard } from "../shared/types.ts";
+import type { Env } from "./env.ts";
+
+let lastWorkersAiBallCallAt = 0;
+let workersAiDailyCalls = 0;
+let workersAiBudgetDay = "";
+
+function canUseWorkersAiForCommentary(): boolean {
+  const today = new Date().toISOString().slice(0, 10);
+  if (workersAiBudgetDay !== today) {
+    workersAiBudgetDay = today;
+    workersAiDailyCalls = 0;
+  }
+  const now = Date.now();
+  // Cap free Workers AI commentary calls to protect the 10k neurons/day free budget
+  if (workersAiDailyCalls >= 350) return false;
+  if (now - lastWorkersAiBallCallAt < 6000) return false;
+  lastWorkersAiBallCallAt = now;
+  workersAiDailyCalls += 1;
+  return true;
+}
+
+async function callOpenAiCompatible(
+  url: string,
+  apiKey: string,
+  model: string,
+  system: string,
+  user: string,
+  maxTokens = 160,
+  temperature = 0.2
+): Promise<string | null> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+      max_tokens: maxTokens,
+      temperature,
+    }),
+    signal: AbortSignal.timeout(4500),
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  return data.choices?.[0]?.message?.content?.trim() ?? null;
+}
+
+async function callGemini(
+  apiKey: string,
+  system: string,
+  user: string,
+  maxTokens = 160,
+  temperature = 0.2
+): Promise<string | null> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: user }] }],
+      generationConfig: {
+        maxOutputTokens: maxTokens,
+        temperature,
+      },
+    }),
+    signal: AbortSignal.timeout(4500),
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? null;
+}
+
+async function callWorkersAi(
+  ai: Ai | undefined,
+  model: string,
+  system: string,
+  user: string,
+  maxTokens = 160,
+  temperature = 0.2
+): Promise<string | null> {
+  if (!ai) return null;
+  try {
+    const out = (await ai.run(model as Parameters<Ai["run"]>[0], {
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+      max_tokens: maxTokens,
+      temperature,
+    })) as { response?: string; choices?: Array<{ message?: { content?: string } }> };
+    return (
+      out?.response?.trim() ??
+      out?.choices?.[0]?.message?.content?.trim() ??
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+async function runPromptWithFallback(
+  env: Env,
+  system: string,
+  user: string,
+  options: { maxTokens?: number; temperature?: number; allowWorkersAi?: boolean } = {}
+): Promise<string | null> {
+  const maxTokens = options.maxTokens ?? 160;
+  const temperature = options.temperature ?? 0.2;
+
+  try {
+    if (env.GEMINI_API_KEY) {
+      const out = await callGemini(env.GEMINI_API_KEY, system, user, maxTokens, temperature);
+      if (out) return out;
+    }
+    if (env.GROQ_API_KEY) {
+      const out = await callOpenAiCompatible(
+        "https://api.groq.com/openai/v1/chat/completions",
+        env.GROQ_API_KEY,
+        "llama-3.1-8b-instant",
+        system,
+        user,
+        maxTokens,
+        temperature
+      );
+      if (out) return out;
+    }
+    if (env.OPENROUTER_API_KEY) {
+      const out = await callOpenAiCompatible(
+        "https://openrouter.ai/api/v1/chat/completions",
+        env.OPENROUTER_API_KEY,
+        "meta-llama/llama-3.1-8b-instruct:free",
+        system,
+        user,
+        maxTokens,
+        temperature
+      );
+      if (out) return out;
+    }
+    if (options.allowWorkersAi !== false && env.AI) {
+      const out = await callWorkersAi(
+        env.AI,
+        "@cf/meta/llama-3.1-8b-instruct-fp8",
+        system,
+        user,
+        maxTokens,
+        temperature
+      );
+      if (out) return out;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function generateAiBallCommentary(
+  env: Env,
+  ball: BallEvent,
+  hasLiveViewers: boolean
+): Promise<{ commentary: string; aiGenerated: boolean }> {
+  const fallback = generateGroundedCommentary(ball);
+  const hasExternalKey = Boolean(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY);
+
+  // Never call AI if nobody is watching demo; protect free Workers AI quota if no external key
+  if (!hasLiveViewers) {
+    return { commentary: fallback, aiGenerated: false };
+  }
+  if (!hasExternalKey && !canUseWorkersAiForCommentary()) {
+    return { commentary: fallback, aiGenerated: false };
+  }
+
+  const ballFacts = {
+    over: ball.overDisplay,
+    battingTeam: ball.battingTeam,
+    striker: ball.striker,
+    bowler: ball.bowler,
+    runsOffBat: ball.runsOffBat,
+    extras: ball.extras,
+    extraType: ball.extraType,
+    totalRuns: ball.totalRuns,
+    isWicket: ball.isWicket,
+    wicketType: ball.wicketType,
+    dismissedBatter: ball.dismissedBatter,
+    shotType: ball.shotType,
+    scoreAfterBall: `${ball.teamScore}/${ball.teamWickets}`,
+  };
+
+  const system =
+    "You are a crisp TV cricket commentator. Write EXACTLY ONE lively commentary sentence (max 24 words) describing ONLY the facts in the JSON. NEVER invent ball speed, fielders, crowd details, or numbers not present in the JSON. Do not use markdown or quotes.";
+  const user = `Ball JSON: ${JSON.stringify(ballFacts)}`;
+
+  const raw = await runPromptWithFallback(env, system, user, {
+    maxTokens: 70,
+    temperature: 0.35,
+    allowWorkersAi: true,
+  });
+
+  if (!raw) {
+    return { commentary: fallback, aiGenerated: false };
+  }
+
+  const cleaned = raw.replace(/[\r\n]+/g, " ").replace(/^["']|["']$/g, "").trim();
+  if (!cleaned || cleaned.length > 200) {
+    return { commentary: fallback, aiGenerated: false };
+  }
+
+  // Ensure any numbers in commentary match the ball JSON
+  const allowed = new Set<string>([
+    ball.overDisplay,
+    String(ball.over),
+    String(ball.ball),
+    String(ball.runsOffBat),
+    String(ball.extras),
+    String(ball.totalRuns),
+    String(ball.teamScore),
+    String(ball.teamWickets),
+    `${ball.teamScore}/${ball.teamWickets}`,
+  ]);
+  const nums = cleaned.match(/\b\d+(?:\.\d+)?\b/g) ?? [];
+  for (const n of nums) {
+    if (!allowed.has(n) && !(Number.isInteger(Number(n)) && Number(n) >= 0 && Number(n) <= 6)) {
+      return { commentary: fallback, aiGenerated: false };
+    }
+  }
+
+  return { commentary: cleaned, aiGenerated: true };
+}
+
+export async function moderateChatMessage(
+  env: Env,
+  text: string
+): Promise<{ safe: boolean; reason?: string; method: string }> {
+  const deterministic = moderateChatDeterministic(text);
+  if (!deterministic.safe) {
+    return { safe: false, reason: deterministic.reason, method: "deterministic" };
+  }
+
+  const system = `You are a sports fan-chat safety classifier.
+Normal excited cricket banter (e.g. "What a six!", "Out!", "Bumrah is fire", "CSK will chase this") is SAFE.
+Mark UNSAFE only for hate speech, slurs, harassment, targeted personal abuse, threats of violence, explicit sexual content, doxxing, or spam scams.
+Respond ONLY with strict JSON: {"safe": true} or {"safe": false, "reason": "short reason"}.`;
+
+  const raw = await runPromptWithFallback(env, system, `Fan chat message: ${JSON.stringify(text)}`, {
+    maxTokens: 60,
+    temperature: 0,
+    allowWorkersAi: true,
+  });
+
+  if (!raw) {
+    return { safe: true, method: "deterministic-fallback" };
+  }
+
+  try {
+    const jsonMatch = /\{[\s\S]*\}/.exec(raw);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]) as { safe?: boolean; reason?: string };
+      if (parsed.safe === false) {
+        return {
+          safe: false,
+          reason: parsed.reason || "Message flagged by AI moderation for abusive content.",
+          method: "llm",
+        };
+      }
+    }
+  } catch {
+    if (/^\s*unsafe\b/i.test(raw)) {
+      return {
+        safe: false,
+        reason: "Message flagged by AI moderation.",
+        method: "llm",
+      };
+    }
+  }
+
+  return { safe: true, method: "llm" };
+}
+
+export async function answerAskMatch(
+  env: Env,
+  question: string,
+  scorecard: MatchScorecard,
+  inningsSummaries: InningsSummaryRecord[]
+): Promise<{ answer: string; grounded: boolean; provider: string }> {
+  const factSheet: VerifiedMatchFactSheet = buildVerifiedFactSheet(scorecard, inningsSummaries);
+
+  const untrackedRefusal = detectUntrackedQuestion(question);
+  if (untrackedRefusal) {
+    return { answer: untrackedRefusal, grounded: true, provider: "guardrail" };
+  }
+
+  const deterministicAnswer = answerMatchQuestionDeterministic(question, factSheet);
+
+  const compactFacts = {
+    matchId: factSheet.matchId,
+    teams: factSheet.teams,
+    status: factSheet.status,
+    currentInnings: factSheet.currentInnings,
+    oversLimit: factSheet.oversLimit,
+    target: factSheet.target,
+    requiredRuns: factSheet.requiredRuns,
+    requiredRunRate: factSheet.requiredRunRate,
+    resultText: factSheet.resultText,
+    activeCrease: factSheet.activeCrease,
+    topScorerOverall: factSheet.topScorerOverall,
+    topBowlerOverall: factSheet.topBowlerOverall,
+    innings: factSheet.innings,
+    notTrackedFields: factSheet.notTrackedFields,
+  };
+
+  const system = `You are Krikbuzz Live Match Analyst.
+STRICT GROUNDING RULES:
+1. Answer ONLY using VERIFIED_MATCH_DATA JSON below.
+2. NEVER invent, guess, or extrapolate any number, speed, weather, career stat, umpire, or player not explicitly present in VERIFIED_MATCH_DATA.
+3. If the user asks about anything listed in notTrackedFields or a player/stat not in VERIFIED_MATCH_DATA, explicitly refuse and state what is missing from the stored match data.
+4. Keep the answer concise (1-3 sentences), accurate to the exact numbers.`;
+
+  const user = `Question: ${question}\n\nVERIFIED_MATCH_DATA:\n${JSON.stringify(compactFacts)}`;
+
+  const llmRaw = await runPromptWithFallback(env, system, user, {
+    maxTokens: 180,
+    temperature: 0.1,
+    allowWorkersAi: true,
+  });
+
+  if (llmRaw && validateLlmAnswerGrounding(llmRaw, factSheet)) {
+    return { answer: llmRaw.trim(), grounded: true, provider: "llm-verified" };
+  }
+
+  return {
+    answer: deterministicAnswer,
+    grounded: true,
+    provider: "deterministic-verified",
+  };
+}
+
+export async function generateAiInningsSummary(
+  env: Env,
+  scorecard: MatchScorecard,
+  inningsNum: number
+): Promise<InningsSummaryRecord | null> {
+  const baseline = generateGroundedInningsSummary(scorecard, inningsNum);
+  if (!baseline) return null;
+
+  const inn = scorecard.innings.find((i) => i.innings === inningsNum);
+  if (!inn) return baseline;
+
+  const factSheet = buildVerifiedFactSheet(scorecard, []);
+  const system = `You are a cricket analyst summarizing a completed innings.
+Using ONLY the verified innings JSON below, return strict JSON:
+{"summary":"one concise sentence","highlights":["highlight 1","highlight 2","highlight 3"]}
+Include exact verified runs, balls, overs, and wickets. Never invent any numbers or players not in the JSON.`;
+
+  const payload = {
+    innings: inn.innings,
+    battingTeam: inn.battingTeam,
+    bowlingTeam: inn.bowlingTeam,
+    score: `${inn.runs}/${inn.wickets}`,
+    overs: inn.overs,
+    runRate: inn.runRate,
+    fours: inn.fours,
+    sixes: inn.sixes,
+    extras: inn.extras.total,
+    batsmen: inn.batsmen,
+    bowlers: inn.bowlers,
+    oversList: inn.oversList.map((o) => ({ over: o.over, runs: o.runs, wickets: o.wickets })),
+  };
+
+  const raw = await runPromptWithFallback(env, system, JSON.stringify(payload), {
+    maxTokens: 240,
+    temperature: 0.2,
+    allowWorkersAi: true,
+  });
+
+  if (!raw) return baseline;
+  try {
+    const match = /\{[\s\S]*\}/.exec(raw);
+    if (!match) return baseline;
+    const parsed = JSON.parse(match[0]) as { summary?: string; highlights?: string[] };
+    if (
+      typeof parsed.summary === "string" &&
+      Array.isArray(parsed.highlights) &&
+      parsed.highlights.length === 3 &&
+      validateLlmAnswerGrounding(parsed.summary, factSheet) &&
+      parsed.highlights.every((h) => typeof h === "string" && validateLlmAnswerGrounding(h, factSheet))
+    ) {
+      return {
+        ...baseline,
+        summary: parsed.summary.trim(),
+        highlights: parsed.highlights.map((h) => h.trim()),
+      };
+    }
+  } catch {
+    return baseline;
+  }
+  return baseline;
+}

@@ -1,0 +1,403 @@
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import type { MatchInfo, PublicUser } from "../shared/types.ts";
+import {
+  adminOnlyMiddleware,
+  authMiddleware,
+  extractBearerToken,
+  hashPassword,
+  signJwt,
+  verifyJwt,
+  verifyPassword,
+  type AppVariables,
+} from "./auth.ts";
+import {
+  createUser,
+  ensureDatabase,
+  findUserByEmail,
+  getMatchById,
+  listMatches,
+  savePushSubscription,
+  toPublicUser,
+} from "./db.ts";
+import type { Env } from "./env.ts";
+import { MatchHub } from "./match-hub.ts";
+
+export { MatchHub };
+
+const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
+
+app.use(
+  "/api/*",
+  cors({
+    origin: "*",
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowHeaders: ["Content-Type", "Authorization"],
+  })
+);
+
+// Initialize D1 schema & JWT signing secret for API and WS routes
+app.use("/api/*", async (c, next) => {
+  const jwtSecret = await ensureDatabase(c.env);
+  c.set("jwtSecret", jwtSecret);
+  await next();
+});
+
+async function getHubStub(env: Env, match: MatchInfo) {
+  const stub = env.MATCH_HUB.getByName(match.id);
+  const intervalMs = Number.parseInt(env.DEMO_BALL_INTERVAL_MS ?? "2800", 10) || 2800;
+  await stub.configureAndEnsureLoop({
+    matchId: match.id,
+    oversLimit: match.oversLimit,
+    isAlwaysLive: match.isAlwaysLive,
+    teamA: match.teamA,
+    teamB: match.teamB,
+    teamAShort: match.teamAShort,
+    teamBShort: match.teamBShort,
+    intervalMs,
+  });
+  return stub;
+}
+
+// 1. Health Check
+app.get("/api/health", (c) => {
+  return c.json({ status: "ok" });
+});
+
+// 2. Auth Routes (Signup & Login + Me)
+app.post("/api/auth/signup", async (c) => {
+  let body: { email?: unknown; password?: unknown; name?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return c.json({ error: "Valid email is required" }, 400);
+  }
+  if (password.length < 6) {
+    return c.json({ error: "Password must be at least 6 characters" }, 400);
+  }
+  if (!name || name.length > 60) {
+    return c.json({ error: "Name is required (1-60 characters)" }, 400);
+  }
+
+  const existing = await findUserByEmail(c.env.DB, email);
+  if (existing) {
+    return c.json({ error: "Email already registered" }, 409);
+  }
+
+  const passwordHash = await hashPassword(password);
+  const user = await createUser(c.env.DB, { email, name, passwordHash });
+  const token = await signJwt(user, c.get("jwtSecret"));
+  return c.json({ token, user }, 201);
+});
+
+app.post("/api/auth/login", async (c) => {
+  let body: { email?: unknown; password?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!email || !password) {
+    return c.json({ error: "Email and password are required" }, 400);
+  }
+
+  const row = await findUserByEmail(c.env.DB, email);
+  if (!row) {
+    return c.json({ error: "Invalid email or password" }, 401);
+  }
+
+  const valid = await verifyPassword(password, row.password_hash);
+  if (!valid) {
+    return c.json({ error: "Invalid email or password" }, 401);
+  }
+
+  const user = toPublicUser(row);
+  const token = await signJwt(user, c.get("jwtSecret"));
+  return c.json({ token, user }, 200);
+});
+
+app.get("/api/auth/me", authMiddleware, (c) => {
+  return c.json({ user: c.get("user") });
+});
+
+// 3. Matches & Live Feed Routes
+app.get("/api/matches", async (c) => {
+  const matches = await listMatches(c.env.DB);
+  const enriched = await Promise.all(
+    matches.map(async (m) => {
+      const stub = await getHubStub(c.env, m);
+      const snapshot = await stub.getStateSnapshot();
+      const sc = snapshot.scorecard;
+      const inn1 = sc.innings[0];
+      const inn2 = sc.innings[1];
+      return {
+        ...m,
+        teamA: sc.teamA,
+        teamB: sc.teamB,
+        teamAShort: sc.teamAShort,
+        teamBShort: sc.teamBShort,
+        currentCycle: sc.matchCycle,
+        currentInnings: sc.currentInnings,
+        currentOver: sc.currentOver,
+        nextPredictableOver: sc.nextPredictableOver,
+        overStarted: sc.overStarted,
+        latestSeq: sc.latestSeq,
+        scoreSummary: {
+          innings1: inn1
+            ? {
+                team: inn1.battingTeam,
+                runs: inn1.runs,
+                wickets: inn1.wickets,
+                overs: inn1.overs,
+                runRate: inn1.runRate,
+              }
+            : undefined,
+          innings2: inn2
+            ? {
+                team: inn2.battingTeam,
+                runs: inn2.runs,
+                wickets: inn2.wickets,
+                overs: inn2.overs,
+                runRate: inn2.runRate,
+              }
+            : undefined,
+          target: sc.target,
+          requiredRuns: sc.requiredRuns,
+          requiredRunRate: sc.requiredRunRate,
+          resultText: sc.resultText,
+        },
+      } satisfies MatchInfo;
+    })
+  );
+  return c.json({ matches: enriched });
+});
+
+app.get("/api/matches/:id", async (c) => {
+  const matchId = c.req.param("id") ?? "";
+  const match = await getMatchById(c.env.DB, matchId);
+  if (!match) {
+    return c.json({ error: "Match not found" }, 404);
+  }
+  const stub = await getHubStub(c.env, match);
+  const snapshot = await stub.getStateSnapshot();
+  return c.json({
+    match: {
+      ...match,
+      teamA: snapshot.scorecard.teamA,
+      teamB: snapshot.scorecard.teamB,
+      teamAShort: snapshot.scorecard.teamAShort,
+      teamBShort: snapshot.scorecard.teamBShort,
+    },
+    ...snapshot,
+  });
+});
+
+app.get("/api/matches/:id/balls", async (c) => {
+  const matchId = c.req.param("id") ?? "";
+  const match = await getMatchById(c.env.DB, matchId);
+  if (!match) {
+    return c.json({ error: "Match not found" }, 404);
+  }
+  const rawSince = Number.parseInt(c.req.query("since") ?? "0", 10);
+  const since = Number.isFinite(rawSince) && rawSince > 0 ? rawSince : 0;
+  const stub = await getHubStub(c.env, match);
+  const data = await stub.getBallsSince(since);
+  return c.json(data);
+});
+
+// 4. Predictions & Leaderboard
+app.get("/api/matches/:id/predictions", authMiddleware, async (c) => {
+  const matchId = c.req.param("id") ?? "";
+  const match = await getMatchById(c.env.DB, matchId);
+  if (!match) {
+    return c.json({ error: "Match not found" }, 404);
+  }
+  const user = c.get("user") as PublicUser;
+  const stub = await getHubStub(c.env, match);
+  const res = await stub.getUserPredictions(user.id);
+  return c.json(res);
+});
+
+app.post("/api/matches/:id/predictions", authMiddleware, async (c) => {
+  const matchId = c.req.param("id") ?? "";
+  const match = await getMatchById(c.env.DB, matchId);
+  if (!match) {
+    return c.json({ error: "Match not found" }, 404);
+  }
+  let body: { innings?: unknown; over?: unknown; bucket?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  const user = c.get("user") as PublicUser;
+  const stub = await getHubStub(c.env, match);
+  const res = (await stub.submitPrediction(user, {
+    innings: body.innings,
+    over: body.over,
+    bucket: body.bucket,
+  })) as { status: number; body: Record<string, unknown> };
+  return c.json(res.body, res.status as 200);
+});
+
+app.get("/api/matches/:id/leaderboard", async (c) => {
+  const matchId = c.req.param("id") ?? "";
+  const match = await getMatchById(c.env.DB, matchId);
+  if (!match) {
+    return c.json({ error: "Match not found" }, 404);
+  }
+  const stub = await getHubStub(c.env, match);
+  const res = await stub.getLeaderboard();
+  return c.json(res);
+});
+
+// 5. Fan Chat
+app.get("/api/matches/:id/chat", async (c) => {
+  const matchId = c.req.param("id") ?? "";
+  const match = await getMatchById(c.env.DB, matchId);
+  if (!match) {
+    return c.json({ error: "Match not found" }, 404);
+  }
+  const stub = await getHubStub(c.env, match);
+  const res = await stub.getChatHistory();
+  return c.json(res);
+});
+
+app.post("/api/matches/:id/chat", authMiddleware, async (c) => {
+  const matchId = c.req.param("id") ?? "";
+  const match = await getMatchById(c.env.DB, matchId);
+  if (!match) {
+    return c.json({ error: "Match not found" }, 404);
+  }
+  let body: { text?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  const user = c.get("user") as PublicUser;
+  const stub = await getHubStub(c.env, match);
+  const res = (await stub.postChat(user, String(body.text ?? ""))) as {
+    status: number;
+    body: Record<string, unknown>;
+  };
+  return c.json(res.body, res.status as 200);
+});
+
+// 6. Ask the Match (Grounded AI Q&A)
+app.post("/api/matches/:id/ask", async (c) => {
+  const matchId = c.req.param("id") ?? "";
+  const match = await getMatchById(c.env.DB, matchId);
+  if (!match) {
+    return c.json({ error: "Match not found" }, 404);
+  }
+  let body: { question?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  const stub = await getHubStub(c.env, match);
+  const res = (await stub.askMatch(String(body.question ?? ""))) as {
+    status: number;
+    body: Record<string, unknown>;
+  };
+  return c.json(res.body, res.status as 200);
+});
+
+// 7. Admin-Only Simulator Endpoint
+app.post("/api/matches/:id/simulate", authMiddleware, adminOnlyMiddleware, async (c) => {
+  const matchId = c.req.param("id") ?? "";
+  const match = await getMatchById(c.env.DB, matchId);
+  if (!match) {
+    return c.json({ error: "Match not found" }, 404);
+  }
+  let body: Record<string, unknown> = {};
+  try {
+    const raw = await c.req.text();
+    if (raw.trim()) body = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  const stub = await getHubStub(c.env, match);
+  const res = (await stub.adminSimulate(body)) as {
+    status: number;
+    body: Record<string, unknown>;
+  };
+  return c.json(res.body, res.status as 200);
+});
+
+// 8. Push Notification Subscription (Bonus: Wicket Alerts)
+app.post("/api/notifications/subscribe", async (c) => {
+  let body: { matchId?: string; endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  if (!body.endpoint || !body.matchId) {
+    return c.json({ error: "matchId and endpoint are required" }, 400);
+  }
+  const token = extractBearerToken(c.req.raw);
+  let userId: string | null = null;
+  if (token) {
+    const claims = await verifyJwt(token, c.get("jwtSecret"));
+    userId = claims?.sub ?? null;
+  }
+  await savePushSubscription(c.env.DB, {
+    userId,
+    matchId: body.matchId,
+    endpoint: body.endpoint,
+    p256dh: body.keys?.p256dh ?? null,
+    auth: body.keys?.auth ?? null,
+  });
+  return c.json({ subscribed: true }, 201);
+});
+
+// 9. WebSocket Hub Route (/ws?matchId=<id>&since=<seq>)
+async function handleWebSocketUpgrade(request: Request, env: Env): Promise<Response> {
+  await ensureDatabase(env);
+  const url = new URL(request.url);
+  const matchId = url.searchParams.get("matchId") || "demo";
+  const match = await getMatchById(env.DB, matchId);
+  if (!match) {
+    return Response.json({ error: "Match not found" }, { status: 404 });
+  }
+  const stub = await getHubStub(env, match);
+  return stub.fetch(request);
+}
+
+app.get("/ws", async (c) => handleWebSocketUpgrade(c.req.raw, c.env));
+app.get("/ws/*", async (c) => handleWebSocketUpgrade(c.req.raw, c.env));
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/") || url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
+      return app.fetch(request, env, ctx);
+    }
+    if (env.ASSETS) {
+      return env.ASSETS.fetch(request);
+    }
+    return app.fetch(request, env, ctx);
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    await ensureDatabase(env);
+    const demo = await getMatchById(env.DB, "demo");
+    if (demo) {
+      await getHubStub(env, demo);
+    }
+  },
+};
