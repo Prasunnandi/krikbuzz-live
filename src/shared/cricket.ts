@@ -2,6 +2,7 @@ import type {
   BallEvent,
   BatsmanStats,
   BowlerStats,
+  FallOfWicket,
   InningsScorecard,
   MatchScorecard,
   MonteCarloForecast,
@@ -144,6 +145,7 @@ export function buildMatchScorecard(
     const batMap = new Map<string, BatsmanStats>();
     const bowlMap = new Map<string, BowlerStats>();
     const overMap = new Map<number, BallEvent[]>();
+    const fallOfWickets: FallOfWicket[] = [];
 
     let runs = 0;
     let wickets = 0;
@@ -228,10 +230,22 @@ export function buildMatchScorecard(
         const outBat = getBat(outName);
         outBat.isOut = true;
         outBat.isOnCrease = false;
-        outBat.dismissal =
+        const dismissalText =
           ball.wicketType === "runout"
             ? "run out"
             : `${ball.wicketType ?? "out"} b ${ball.bowler}`;
+        outBat.dismissal = dismissalText;
+        fallOfWickets.push({
+          wicketNumber: wickets,
+          innings: innNum,
+          batter: outName,
+          dismissal: dismissalText,
+          bowler: ball.bowler,
+          wicketType: ball.wicketType ?? "out",
+          teamScore: runs,
+          overDisplay: ball.overDisplay,
+          seq: ball.seq,
+        });
       }
       if (!striker.isOut) striker.isOnCrease = true;
       if (!nonStriker.isOut) nonStriker.isOnCrease = true;
@@ -329,6 +343,7 @@ export function buildMatchScorecard(
       batsmen: Array.from(batMap.values()),
       bowlers: Array.from(bowlMap.values()),
       oversList,
+      fallOfWickets,
     };
   };
 
@@ -399,8 +414,10 @@ export function buildMatchScorecard(
     ? Math.min(meta.oversLimit, currentOver + 1)
     : currentOver;
 
-  // Determine active striker / non-striker / bowler from latest active innings ball
+  // Determine active striker / non-striker / bowler & last wicket from latest deliveries
   const latestActive = activeInnBalls[activeInnBalls.length - 1] ?? null;
+  const allFallOfWickets = inningsList.flatMap((i) => i.fallOfWickets ?? []);
+  const lastWicket = allFallOfWickets[allFallOfWickets.length - 1] ?? null;
 
   return {
     matchId: meta.matchId,
@@ -423,6 +440,7 @@ export function buildMatchScorecard(
     activeStriker: latestActive ? latestActive.striker : null,
     activeNonStriker: latestActive ? latestActive.nonStriker : null,
     activeBowler: latestActive ? latestActive.bowler : null,
+    lastWicket,
     currentOverBalls,
     innings: inningsList,
     latestSeq: lastBall?.seq ?? 0,

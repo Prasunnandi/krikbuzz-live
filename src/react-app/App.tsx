@@ -80,7 +80,21 @@ export function App() {
   const [mobileTab, setMobileTab] = useState<MobileTab>("live");
   const [leftTab, setLeftTab] = useState<LeftDesktopTab>("live");
   const [rightTab, setRightTab] = useState<RightDesktopTab>("predict");
+  const [mobileHeroExpanded, setMobileHeroExpanded] = useState(false);
+  const [mobileFullHeroCollapsed, setMobileFullHeroCollapsed] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
+  );
   const pwaInstall = usePwaInstall();
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = (ev: MediaQueryListEvent) => setIsDesktop(ev.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("light", theme === "light");
@@ -371,13 +385,25 @@ export function App() {
     );
   }
 
+  const isFocusedMobileTab = !isDesktop && (mobileTab === "chat" || mobileTab === "ask");
+  const isCompactMobileHero = isDesktop
+    ? false
+    : isFocusedMobileTab
+      ? !mobileHeroExpanded
+      : mobileFullHeroCollapsed;
+  const lockViewportToInternalScroll = isFocusedMobileTab && isCompactMobileHero;
+
   return (
     <motion.div
       key="match-centre"
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.28 }}
-      className="min-h-screen pb-20 lg:pb-8"
+      className={
+        lockViewportToInternalScroll
+          ? "flex h-[100dvh] flex-col overflow-hidden"
+          : "min-h-screen pb-20 lg:pb-8"
+      }
     >
       <HeaderBar
         matches={syncedMatches}
@@ -438,7 +464,13 @@ export function App() {
         </div>
       )}
 
-      <main className="mx-auto mt-4 max-w-7xl space-y-4 px-3 sm:px-5">
+      <main
+        className={
+          lockViewportToInternalScroll
+            ? "mx-auto flex w-full max-w-7xl flex-1 min-h-0 flex-col gap-2 overflow-hidden px-3 pt-2 pb-[64px]"
+            : "mx-auto mt-3 max-w-7xl space-y-3 px-3 sm:mt-4 sm:space-y-4 sm:px-5"
+        }
+      >
         {loading && !scorecard ? (
           <div className="space-y-3">
             <div className="surface-card h-44 animate-pulse rounded-2xl" />
@@ -470,6 +502,18 @@ export function App() {
               floatingReactions={floatingReactions}
               onSendReaction={(emoji) => sendReaction(emoji, user?.name ?? "Fan")}
               monteCarlo={monteCarlo}
+              compact={isCompactMobileHero}
+              onToggleCompact={
+                isDesktop
+                  ? undefined
+                  : () => {
+                      if (isFocusedMobileTab) {
+                        setMobileHeroExpanded((prev) => !prev);
+                      } else {
+                        setMobileFullHeroCollapsed((prev) => !prev);
+                      }
+                    }
+              }
             />
 
             {/* Desktop Bento Split (lg+) */}
@@ -617,7 +661,13 @@ export function App() {
             </div>
 
             {/* Mobile View (< lg) */}
-            <div className="surface-card rounded-2xl p-3.5 lg:hidden">
+            <div
+              className={
+                lockViewportToInternalScroll
+                  ? "surface-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl p-2 lg:hidden"
+                  : "surface-card rounded-2xl p-3.5 lg:hidden"
+              }
+            >
               {mobileTab === "live" && (
                 <div className="space-y-4">
                   <BallFeed balls={balls} loading={loading} />
@@ -653,9 +703,15 @@ export function App() {
                   user={user}
                   token={token}
                   onOpenAuth={() => setAuthModalOpen(true)}
+                  fillHeight={lockViewportToInternalScroll}
                 />
               )}
-              {mobileTab === "ask" && <AskMatchPanel matchId={selectedMatchId} />}
+              {mobileTab === "ask" && (
+                <AskMatchPanel
+                  matchId={selectedMatchId}
+                  fillHeight={lockViewportToInternalScroll}
+                />
+              )}
             </div>
           </>
         ) : null}
@@ -682,7 +738,12 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setMobileTab(item.id)}
+                onClick={() => {
+                  setMobileTab(item.id);
+                  if (item.id === "chat" || item.id === "ask") {
+                    setMobileHeroExpanded(false);
+                  }
+                }}
                 className={`flex flex-col items-center justify-center rounded-xl py-1.5 text-[10px] font-semibold transition ${
                   active ? "bg-emerald-500/15 text-emerald-400" : "text-muted-token"
                 }`}

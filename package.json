@@ -13,7 +13,7 @@
     "test:contract": "node tests/contract.mjs",
     "test:load": "node tests/ws-load-50.mjs",
     "cf:types": "wrangler types",
-    "deploy": "vite build && wrangler deploy",
+    "deploy": "vite build && wrangler deploy --durable-objects-code-update-mode=immediate",
     "hub:redis": "node hub-redis/server.mjs"
   },
   "dependencies": {

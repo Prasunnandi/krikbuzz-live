@@ -436,6 +436,8 @@ export async function answerAskMatch(
     requiredRunRate: factSheet.requiredRunRate,
     resultText: factSheet.resultText,
     activeCrease: factSheet.activeCrease,
+    lastWicket: factSheet.lastWicket,
+    fallOfWickets: factSheet.fallOfWickets,
     topScorerOverall: factSheet.topScorerOverall,
     topBowlerOverall: factSheet.topBowlerOverall,
     innings: factSheet.innings,

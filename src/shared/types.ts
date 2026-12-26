@@ -120,6 +120,18 @@ export interface OverSummary {
   }>;
 }
 
+export interface FallOfWicket {
+  wicketNumber: number;
+  innings: number;
+  batter: string;
+  dismissal: string;
+  bowler: string;
+  wicketType: string;
+  teamScore: number;
+  overDisplay: string;
+  seq: number;
+}
+
 export interface InningsScorecard {
   innings: number;
   battingTeam: string;
@@ -143,6 +155,7 @@ export interface InningsScorecard {
   batsmen: BatsmanStats[];
   bowlers: BowlerStats[];
   oversList: OverSummary[];
+  fallOfWickets?: FallOfWicket[];
 }
 
 export interface InningsSummaryRecord {
@@ -178,6 +191,7 @@ export interface MatchScorecard {
   activeStriker: string | null;
   activeNonStriker: string | null;
   activeBowler: string | null;
+  lastWicket?: FallOfWicket | null;
   currentOverBalls: OverSummary["balls"];
   innings: InningsScorecard[];
   latestSeq: number;

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Sparkles, Trophy, Users, Zap } from "lucide-react";
+import { ChevronDown, ChevronUp, Sparkles, Trophy, Users, Zap } from "lucide-react";
 import { computeCurrentPartnership, computeWinProbability } from "../../shared/cricket.ts";
 import type {
   BallEvent,
@@ -20,6 +20,8 @@ interface ScoreboardHeroProps {
   floatingReactions?: FloatingReaction[];
   onSendReaction?: (emoji: ChatReactionEmoji) => void;
   monteCarlo?: MonteCarloForecast | null;
+  compact?: boolean;
+  onToggleCompact?: () => void;
 }
 
 const CROWD_REACTIONS: ChatReactionEmoji[] = ["🔥", "🏏", "👏", "😱"];
@@ -33,6 +35,8 @@ export function ScoreboardHero({
   floatingReactions = [],
   onSendReaction,
   monteCarlo,
+  compact = false,
+  onToggleCompact,
 }: ScoreboardHeroProps) {
   const activeInn =
     scorecard.innings.find((i) => i.innings === scorecard.currentInnings) ??
@@ -59,6 +63,77 @@ export function ScoreboardHero({
       return "bg-amber-500/20 text-amber-300 border-amber-500/40";
     return "surface-elevated text-slate-200";
   };
+
+  if (compact) {
+    return (
+      <section aria-label="Compact live match scoreboard" className="shrink-0 space-y-1.5">
+        {offlineCachedAt && (
+          <div
+            role="status"
+            className="flex items-center justify-between rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[10px] text-amber-200"
+          >
+            <span>
+              Offline · Cached at {new Date(offlineCachedAt).toLocaleTimeString()}
+            </span>
+          </div>
+        )}
+
+        <div className="surface-card flex items-center justify-between gap-2 rounded-xl px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-token">
+              <span className="inline-flex items-center gap-1 font-bold text-emerald-400">
+                <Zap className="h-3 w-3" />
+                {scorecard.teamAShort} vs {scorecard.teamBShort}
+              </span>
+              {scorecard.resultText ? (
+                <span className="truncate font-semibold text-amber-300">· {scorecard.resultText}</span>
+              ) : scorecard.target !== null && scorecard.requiredRuns !== null ? (
+                <span className="truncate tabular-nums text-emerald-300">
+                  · Target {scorecard.target} (Need {scorecard.requiredRuns} in{" "}
+                  {scorecard.ballsRemaining}b)
+                </span>
+              ) : (
+                <span className="truncate">· 1st Inn</span>
+              )}
+            </div>
+
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
+              <span className="text-lg font-black tracking-tight">
+                {activeInn?.battingTeam.split(" ")[0]} {activeInn?.runs ?? 0}/{activeInn?.wickets ?? 0}
+              </span>
+              <span className="text-xs font-semibold text-slate-300">
+                ({activeInn?.overs ?? "0.0"} ov)
+              </span>
+              <span className="text-[11px] text-muted-token">
+                CRR {activeInn?.runRate.toFixed(2) ?? "0.00"}
+                {scorecard.requiredRunRate !== null ? ` · RRR ${scorecard.requiredRunRate.toFixed(2)}` : ""}
+              </span>
+            </div>
+
+            {scorecard.activeStriker && (
+              <p className="truncate text-[10px] tabular-nums text-muted-token">
+                {scorecard.activeStriker} {strikerStats ? `${strikerStats.runs}(${strikerStats.balls})` : ""}
+                {scorecard.activeBowler ? ` · ${scorecard.activeBowler} ${bowlerStats ? `${bowlerStats.wickets}-${bowlerStats.runs}` : ""}` : ""}
+              </p>
+            )}
+          </div>
+
+          {onToggleCompact && (
+            <button
+              type="button"
+              onClick={onToggleCompact}
+              aria-expanded={false}
+              aria-label="Expand full scoreboard and match details"
+              className="surface-elevated inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold text-emerald-400 transition hover:border-emerald-500/40"
+            >
+              <span>More</span>
+              <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section aria-label="Live match scoreboard" className="space-y-3">
@@ -125,7 +200,19 @@ export function ScoreboardHero({
             </p>
           </div>
 
-          <div className="text-right">
+          <div className="flex items-center gap-2 text-right">
+            {onToggleCompact && (
+              <button
+                type="button"
+                onClick={onToggleCompact}
+                aria-expanded={true}
+                aria-label="Collapse scoreboard details"
+                className="surface-elevated inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-emerald-400 transition hover:border-emerald-500/40 lg:hidden"
+              >
+                <span>Less</span>
+                <ChevronUp className="h-3.5 w-3.5" />
+              </button>
+            )}
             {scorecard.resultText ? (
               <div className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300">
                 <Trophy className="h-4 w-4" />

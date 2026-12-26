@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, MessageSquare, Send, Shield } from "lucide-react";
+import { AlertTriangle, ArrowDown, MessageSquare, Send, Shield } from "lucide-react";
 import type { ChatMessage, PublicUser } from "../../shared/types.ts";
 import { ApiError, api } from "../lib/api.ts";
 
@@ -9,6 +9,7 @@ interface FanChatPanelProps {
   user: PublicUser | null;
   token: string | null;
   onOpenAuth: () => void;
+  fillHeight?: boolean;
 }
 
 export function FanChatPanel({
@@ -17,16 +18,51 @@ export function FanChatPanel({
   user,
   token,
   onOpenAuth,
+  fillHeight = false,
 }: FanChatPanelProps) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recentTimestamps, setRecentTimestamps] = useState<number[]>([]);
-  const listEndRef = useRef<HTMLDivElement | null>(null);
+  const [pinnedToBottom, setPinnedToBottom] = useState(true);
+  const [unseenCount, setUnseenCount] = useState(0);
+  const listContainerRef = useRef<HTMLDivElement | null>(null);
+  const pinnedRef = useRef(true);
+  const prevCountRef = useRef(messages.length);
+
+  const scrollToBottomInternal = () => {
+    const el = listContainerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    pinnedRef.current = true;
+    setPinnedToBottom(true);
+    setUnseenCount(0);
+  };
 
   useEffect(() => {
-    listEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const added = Math.max(0, messages.length - prevCountRef.current);
+    prevCountRef.current = messages.length;
+    const el = listContainerRef.current;
+    if (!el) return;
+    if (pinnedRef.current) {
+      el.scrollTop = el.scrollHeight;
+    } else if (added > 0) {
+      setUnseenCount((n) => n + added);
+    }
   }, [messages.length]);
+
+  useEffect(() => {
+    scrollToBottomInternal();
+  }, [matchId]);
+
+  const handleListScroll = () => {
+    const el = listContainerRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 56;
+    pinnedRef.current = nearBottom;
+    setPinnedToBottom(nearBottom);
+    if (nearBottom) setUnseenCount(0);
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -47,6 +83,8 @@ export function FanChatPanel({
 
     setSending(true);
     setError(null);
+    pinnedRef.current = true;
+    setPinnedToBottom(true);
     try {
       await api.postChat(matchId, token, trimmed);
       setText("");
@@ -70,30 +108,44 @@ export function FanChatPanel({
   };
 
   return (
-    <div className="flex h-[460px] flex-col surface-elevated rounded-xl p-3.5">
-      <div className="flex items-center justify-between border-b border-slate-800/70 pb-2.5">
+    <div
+      className={
+        fillHeight
+          ? "surface-elevated relative flex h-full min-h-0 flex-1 flex-col rounded-xl p-2.5"
+          : "surface-elevated relative flex h-[460px] flex-col rounded-xl p-3.5"
+      }
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800/70 pb-2">
         <div className="flex items-center gap-1.5 text-xs font-bold">
           <MessageSquare className="h-4 w-4 text-emerald-400" />
           <span>Live Fan Chat</span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-400">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+            Live
+          </span>
         </div>
-        <span className="text-[11px] tabular-nums text-muted-token">
-          AI Moderated · {Math.max(0, 5 - recentTimestamps.length)}/5 msgs left (10s)
+        <span className="truncate text-[10px] tabular-nums text-muted-token sm:text-[11px]">
+          {user ? `${Math.max(0, 5 - recentTimestamps.length)}/5 msgs (10s)` : "Hinglish + AI Mod"}
         </span>
       </div>
 
-      {/* Message list */}
-      <div className="my-3 flex-1 space-y-2 overflow-y-auto pr-1">
+      {/* Strictly internal-scrolling message list (never scrolls outer viewport) */}
+      <div
+        ref={listContainerRef}
+        onScroll={handleListScroll}
+        className="relative my-2 flex-1 min-h-0 space-y-2 overflow-y-auto overscroll-contain pr-1"
+      >
         {messages.length === 0 ? (
           <div className="flex h-full items-center justify-center text-center text-xs text-muted-token">
-            No fan chat yet. Drop the first cheer for your side!
+            Stadium chat loading... drop the first cheer for your side!
           </div>
         ) : (
           messages.map((m) => (
             <div
               key={m.id}
-              className={`rounded-xl px-3 py-2 text-xs ${
+              className={`rounded-xl px-2.5 py-2 text-xs ${
                 m.userId === user?.id
-                  ? "border border-emerald-500/30 bg-emerald-500/10"
+                  ? "border border-emerald-500/35 bg-emerald-500/10"
                   : "surface-card"
               }`}
             >
@@ -114,13 +166,23 @@ export function FanChatPanel({
             </div>
           ))
         )}
-        <div ref={listEndRef} />
       </div>
+
+      {!pinnedToBottom && (
+        <button
+          type="button"
+          onClick={scrollToBottomInternal}
+          className="absolute bottom-14 right-4 z-10 inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[10px] font-bold text-slate-950 shadow-lg"
+        >
+          <ArrowDown className="h-3 w-3" />
+          <span>{unseenCount > 0 ? `${unseenCount} new` : "Latest"}</span>
+        </button>
+      )}
 
       {error && (
         <div
           role="alert"
-          className="mb-2 flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-300"
+          className="mb-2 flex shrink-0 items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300"
         >
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{error}</span>
@@ -128,7 +190,7 @@ export function FanChatPanel({
       )}
 
       {user ? (
-        <form onSubmit={handleSubmit} className="flex w-full min-w-0 gap-2">
+        <form onSubmit={handleSubmit} className="flex w-full min-w-0 shrink-0 gap-2 pt-1">
           <label htmlFor="fan-chat-input" className="sr-only">
             Send a chat message
           </label>
@@ -155,7 +217,7 @@ export function FanChatPanel({
         <button
           type="button"
           onClick={onOpenAuth}
-          className="w-full rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+          className="w-full shrink-0 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
         >
           Sign in to join Live Fan Chat
         </button>

@@ -18,6 +18,7 @@ import { ApiError, api } from "../lib/api.ts";
 
 interface AskMatchPanelProps {
   matchId: string;
+  fillHeight?: boolean;
 }
 
 interface QaItem {
@@ -30,6 +31,8 @@ interface QaItem {
 }
 
 const QUICK_PROMPTS = [
+  "Last wicket?",
+  "Current match?",
   "Who is the top scorer?",
   "Who has the most wickets?",
   "What is the current run rate?",
@@ -114,7 +117,7 @@ function encodePcm16ToWav(samples: Float32Array, sampleRate: number): Blob {
   return new Blob([buffer], { type: "audio/wav" });
 }
 
-export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
+export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProps) {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [listening, setListening] = useState(false);
@@ -467,9 +470,24 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
     }
   };
 
+  const answersRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = answersRef.current;
+    if (el && history.length > 0) {
+      el.scrollTop = 0;
+    }
+  }, [history.length]);
+
   return (
-    <div className="flex h-[calc(100dvh-260px)] min-h-[390px] max-h-[540px] flex-col surface-elevated rounded-xl p-3.5 lg:h-[460px]">
-      <div className="flex items-center justify-between border-b border-slate-800/70 pb-2.5">
+    <div
+      className={
+        fillHeight
+          ? "surface-elevated flex h-full min-h-0 flex-1 flex-col rounded-xl p-2.5"
+          : "surface-elevated flex h-[460px] flex-col rounded-xl p-3.5"
+      }
+    >
+      <div className="flex shrink-0 items-center justify-between border-b border-slate-800/70 pb-2">
         <div className="flex items-center gap-1.5 text-xs font-bold">
           <Bot className="h-4 w-4 text-emerald-400" />
           <span>Ask the Match (AI + Voice)</span>
@@ -485,7 +503,7 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
           }}
           aria-pressed={speakReplies}
           title={speakReplies ? "Voice readout ON" : "Voice readout OFF"}
-          className="surface-card inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold text-muted-token hover:text-slate-100"
+          className="surface-card inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] font-semibold text-muted-token hover:text-slate-100"
         >
           {speakReplies ? (
             <Volume2 className="h-3.5 w-3.5 text-emerald-400" />
@@ -496,23 +514,23 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
         </button>
       </div>
 
-      {/* Suggestion & Red-Team Guardrail Sandbox chips */}
-      <div className="mt-2.5 space-y-1.5">
-        <div className="flex flex-wrap gap-1.5">
+      {/* Suggestion & Red-Team Guardrail Sandbox chips (horizontal compact scroll on mobile) */}
+      <div className="mt-2 shrink-0 space-y-1.5">
+        <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
           {QUICK_PROMPTS.map((prompt) => (
             <button
               key={prompt}
               type="button"
               disabled={asking}
               onClick={() => void submitQuestion(prompt)}
-              className="surface-card rounded-full px-2.5 py-1 text-[11px] text-slate-300 transition hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-50"
+              className="surface-card shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] text-slate-300 transition hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-50"
             >
               {prompt}
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-400">
+        <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
+          <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-400">
             <ShieldAlert className="h-3 w-3" />
             Red-Team:
           </span>
@@ -522,7 +540,7 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
               type="button"
               disabled={asking}
               onClick={() => void submitQuestion(probe.query)}
-              className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-50"
             >
               {probe.label}
             </button>
@@ -530,8 +548,11 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
         </div>
       </div>
 
-      {/* Answers feed */}
-      <div className="my-3 flex-1 space-y-2.5 overflow-y-auto pr-1">
+      {/* Answers feed (scrolls strictly inside container) */}
+      <div
+        ref={answersRef}
+        className="my-2 flex-1 min-h-0 space-y-2.5 overflow-y-auto overscroll-contain pr-1"
+      >
         {history.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-700/80 p-4 text-center text-xs text-muted-token">
             <ShieldCheck className="mx-auto mb-1.5 h-5 w-5 text-emerald-400" />
@@ -660,7 +681,7 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
           primeMobileTts();
           void submitQuestion(question);
         }}
-        className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2"
+        className="flex w-full min-w-0 shrink-0 items-center gap-1.5 pt-1 sm:gap-2"
       >
         <label htmlFor="ask-match-input" className="sr-only">
           Ask a question about the match

@@ -2,6 +2,7 @@ import type {
   AskCitation,
   BatsmanStats,
   BowlerStats,
+  FallOfWicket,
   InningsSummaryRecord,
   MatchScorecard,
 } from "./types.ts";
@@ -22,6 +23,8 @@ export interface VerifiedMatchFactSheet {
     nonStriker: string | null;
     bowler: string | null;
   };
+  lastWicket: FallOfWicket | null;
+  fallOfWickets: FallOfWicket[];
   innings: Array<{
     innings: number;
     battingTeam: string;
@@ -119,8 +122,15 @@ export function buildVerifiedFactSheet(
 
   let topScorerOverall: VerifiedMatchFactSheet["topScorerOverall"] = null;
   let topBowlerOverall: VerifiedMatchFactSheet["topBowlerOverall"] = null;
+  const fallOfWickets: FallOfWicket[] = [];
 
   const mappedInnings = scorecard.innings.map((inn) => {
+    for (const fow of inn.fallOfWickets ?? []) {
+      fallOfWickets.push(fow);
+      addNum(fow.wicketNumber);
+      addNum(fow.teamScore);
+      allowedNumbers.add(fow.overDisplay);
+    }
     addNum(inn.innings);
     addNum(inn.runs);
     addNum(inn.wickets);
@@ -201,6 +211,8 @@ export function buildVerifiedFactSheet(
   // Also allow standard cricket numbers (10 wickets, 6 balls/over, common counts 0..6)
   for (let i = 0; i <= 10; i++) allowedNumbers.add(String(i));
 
+  const lastWicket = fallOfWickets[fallOfWickets.length - 1] ?? scorecard.lastWicket ?? null;
+
   return {
     matchId: scorecard.matchId,
     matchCycle: scorecard.matchCycle,
@@ -217,6 +229,8 @@ export function buildVerifiedFactSheet(
       nonStriker: scorecard.activeNonStriker,
       bowler: scorecard.activeBowler,
     },
+    lastWicket,
+    fallOfWickets,
     innings: mappedInnings,
     topScorerOverall,
     topBowlerOverall,
@@ -369,15 +383,93 @@ export function answerMatchQuestionDeterministic(
     return `In Innings ${active.innings}, Over ${lastOver.over} produced ${lastOver.runs} runs and ${lastOver.wickets} wicket(s) (bucket ${lastOver.bucket}).`;
   }
 
-  if (/\b(score|scorecard|status|summary|who is batting|crease|bowler)\b/i.test(q)) {
+  if (/\b(last wicket|latest wicket|recent wicket|who got out|out batsman|out batter|dismissed|fall of wicket|fow|wickets fell|all wickets)\b/i.test(q)) {
+    if (factSheet.fallOfWickets.length === 0) {
+      return `No wickets have fallen yet in the current match (${factSheet.teams.teamA} vs ${factSheet.teams.teamB}).`;
+    }
+    const last = factSheet.lastWicket ?? factSheet.fallOfWickets[factSheet.fallOfWickets.length - 1];
+    const recentList = factSheet.fallOfWickets
+      .slice(-4)
+      .reverse()
+      .map((w) => `${w.batter} (${w.dismissal}, at ${w.teamScore}/${w.wicketNumber} in ${w.overDisplay} ov)`);
+    if (/\b(all wickets|fall of wicket|fow|out batsmen|wickets fell)\b/i.test(q) && recentList.length > 1) {
+      return `Recent wickets (latest first): ${recentList.join("; ")}.`;
+    }
+    const inn = factSheet.innings.find((i) => i.innings === last.innings);
+    const outBatStats = inn?.batsmen.find((b) => b.name === last.batter);
+    const scorePart = outBatStats ? ` for ${outBatStats.runs} (${outBatStats.balls}b)` : "";
+    return `The last wicket was ${last.batter}${scorePart} — ${last.dismissal} at ${last.teamScore}/${last.wicketNumber} (${last.overDisplay} ov, Innings ${last.innings}).`;
+  }
+
+  if (/\b(who is bowling|current bowler|bowling now|active bowler)\b/i.test(q)) {
+    const active = factSheet.innings[factSheet.innings.length - 1];
+    const bowlerName = factSheet.activeCrease.bowler;
+    const bw = active?.bowlers.find((b) => b.name === bowlerName);
+    if (bw) {
+      return `Currently bowling: ${bw.name} (${active.bowlingTeam}) with figures ${bw.wickets}-${bw.runs} in ${bw.overs} overs (economy ${bw.economy}).`;
+    }
+    return bowlerName
+      ? `Current bowler is ${bowlerName}.`
+      : "No bowler is currently active yet.";
+  }
+
+  if (/\b(who is batting|on crease|current batsmen|current batters|striker|non-?striker|playing now)\b/i.test(q)) {
+    const active = factSheet.innings[factSheet.innings.length - 1];
+    const s = active?.batsmen.find((b) => b.name === factSheet.activeCrease.striker);
+    const ns = active?.batsmen.find((b) => b.name === factSheet.activeCrease.nonStriker);
+    if (!s && !ns) {
+      return "Batters have not faced a delivery yet in the current innings.";
+    }
+    const parts: string[] = [];
+    if (s) parts.push(`${s.name}* ${s.runs} (${s.balls}b, SR ${s.strikeRate})`);
+    if (ns) parts.push(`${ns.name} ${ns.runs} (${ns.balls}b, SR ${ns.strikeRate})`);
+    return `At the crease for ${active.battingTeam}: ${parts.join(" & ")} (${active.runs}/${active.wickets} in ${active.overs} ov).`;
+  }
+
+  if (/\b(1st innings|first innings|innings 1)\b/i.test(q)) {
+    const inn1 = factSheet.innings[0];
+    if (!inn1) return "Innings 1 data is not available yet.";
+    const top1 = [...inn1.batsmen].sort((a, b) => b.runs - a.runs)[0];
+    return `Innings 1: ${inn1.battingTeam} scored ${inn1.runs}/${inn1.wickets} in ${inn1.overs} overs (CRR ${inn1.runRate}, ${inn1.fours} fours, ${inn1.sixes} sixes)${top1 ? `; top scorer: ${top1.name} ${top1.runs} (${top1.balls})` : ""}.`;
+  }
+
+  if (/\b(2nd innings|second innings|innings 2)\b/i.test(q)) {
+    const inn2 = factSheet.innings.find((i) => i.innings === 2);
+    if (!inn2) {
+      const inn1 = factSheet.innings[0];
+      return `Innings 2 has not started yet; ${inn1.battingTeam} is ${inn1.runs}/${inn1.wickets} in Innings 1 (${inn1.overs} ov).`;
+    }
+    return `Innings 2: ${inn2.battingTeam} is ${inn2.runs}/${inn2.wickets} in ${inn2.overs} overs (CRR ${inn2.runRate})${factSheet.target !== null ? ` chasing target ${factSheet.target}` : ""}.`;
+  }
+
+  if (/\b(current match|this match|which match|who is playing|match info|teams|live match|score|scorecard|status|summary|crease|bowler)\b/i.test(q)) {
     const lines = factSheet.innings.map(
       (i) => `${i.battingTeam}: ${i.runs}/${i.wickets} (${i.overs} ov, CRR ${i.runRate})`
     );
+    const chaseNote =
+      factSheet.target !== null && factSheet.requiredRuns !== null && !factSheet.resultText
+        ? ` Target ${factSheet.target} (need ${factSheet.requiredRuns} in ${factSheet.requiredRunRate !== null ? `RRR ${factSheet.requiredRunRate}` : "remaining balls"}).`
+        : "";
     const crease = factSheet.activeCrease.striker
-      ? ` On crease: ${factSheet.activeCrease.striker} & ${factSheet.activeCrease.nonStriker}; bowling: ${factSheet.activeCrease.bowler}.`
+      ? ` On crease: ${factSheet.activeCrease.striker}* & ${factSheet.activeCrease.nonStriker}; bowling: ${factSheet.activeCrease.bowler}.`
       : "";
     const result = factSheet.resultText ? ` Result: ${factSheet.resultText}.` : "";
-    return `${lines.join(" | ")}.${crease}${result}`;
+    return `${factSheet.teams.teamA} vs ${factSheet.teams.teamB} (Cycle #${factSheet.matchCycle}, ${factSheet.oversLimit}-over match): ${lines.join(" | ")}.${chaseNote}${crease}${result}`;
+  }
+
+  if (/\b(highest strike rate|best strike rate|fastest runs)\b/i.test(q)) {
+    const allBat = factSheet.innings.flatMap((i) => i.batsmen).filter((b) => b.balls > 0);
+    const best = [...allBat].sort((a, b) => b.strikeRate - a.strikeRate)[0];
+    if (!best) return "No batter has faced a ball yet.";
+    return `Highest strike rate so far is ${best.name} with SR ${best.strikeRate} (${best.runs} off ${best.balls} balls).`;
+  }
+
+  if (/\b(best economy|most economical|lowest economy|dot balls|maidens)\b/i.test(q)) {
+    const allBowl = factSheet.innings.flatMap((i) => i.bowlers).filter((b) => b.legalBalls > 0);
+    const best = [...allBowl].sort((a, b) => a.economy - b.economy)[0];
+    if (!best) return "No completed deliveries by bowlers yet.";
+    const active = factSheet.innings[factSheet.innings.length - 1];
+    return `Best economy so far is ${best.name} at ${best.economy} (${best.wickets}-${best.runs} in ${best.overs} ov, ${best.maidens} maidens; ${active.dots} dot balls in current innings).`;
   }
 
   // Unrecognized / out-of-scope check: check if user mentions a player not in match
@@ -421,6 +513,14 @@ export function auditAnswerClaims(
     citations.push({
       label: "Guardrail Boundary",
       detail: `Refused untracked scope: ${refusalCategory}`,
+    });
+  }
+
+  if (factSheet.lastWicket && (lower.includes("wicket") || lower.includes(factSheet.lastWicket.batter.split(" ").pop()!.toLowerCase()))) {
+    const lw = factSheet.lastWicket;
+    citations.push({
+      label: "Last Wicket",
+      detail: `${lw.batter} (${lw.dismissal}) at ${lw.teamScore}/${lw.wicketNumber} (${lw.overDisplay} ov)`,
     });
   }
 

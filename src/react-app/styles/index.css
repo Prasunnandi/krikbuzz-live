@@ -172,3 +172,12 @@ html.light .pitch-radar-box .text-slate-300 {
   background-size: 44px 44px;
   mask-image: radial-gradient(ellipse at 50% 25%, black 35%, transparent 80%);
 }
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

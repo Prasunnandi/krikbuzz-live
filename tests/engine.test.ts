@@ -28,6 +28,10 @@ import {
 } from "../src/shared/simulator.ts";
 import type { BallEvent } from "../src/shared/types.ts";
 import {
+  buildInitialSeedChat,
+  buildLiveStadiumChatMessage,
+} from "../src/shared/stadium-chat.ts";
+import {
   base64UrlDecode,
   base64UrlEncode,
   buildVapidAuthorizationHeader,
@@ -413,5 +417,59 @@ describe("Complete Web Push Cryptography (VAPID ES256 + RFC 8291 aes128gcm)", ()
     expect(decrypted[decrypted.length - 1]).toBe(0x02);
     const decodedJson = JSON.parse(new TextDecoder().decode(decrypted.slice(0, -1)));
     expect(decodedJson).toEqual(payloadObj);
+  });
+});
+
+describe("Ask AI Specific Queries (Last Wicket, Current Match) & Hinglish Chat", () => {
+  it("answers last wicket, out batsman, current match, and active bowler accurately", () => {
+    const fixture = getFixturePreset(1);
+    const meta = {
+      matchId: "mi-csk",
+      matchCycle: 1,
+      oversLimit: 10,
+      teamA: fixture.teamA.name,
+      teamB: fixture.teamB.name,
+      teamAShort: fixture.teamA.short,
+      teamBShort: fixture.teamB.short,
+    };
+    const balls: BallEvent[] = [];
+    let sc = buildMatchScorecard(balls, meta);
+    balls.push(simulateNextBall(sc, balls, 1, fixture, { runs: 4 }));
+    sc = buildMatchScorecard(balls, meta);
+    const wBall = simulateNextBall(sc, balls, 2, fixture, { isWicket: true, wicketType: "bowled" });
+    balls.push(wBall);
+    sc = buildMatchScorecard(balls, meta);
+
+    const facts = buildVerifiedFactSheet(sc);
+    expect(facts.lastWicket).not.toBeNull();
+
+    const lwAns = answerMatchQuestionDeterministic("last wicket out batsman", facts);
+    expect(lwAns).toContain(wBall.dismissedBatter!);
+    expect(lwAns).toContain("last wicket");
+
+    const cmAns = answerMatchQuestionDeterministic("current match", facts);
+    expect(cmAns).toContain(fixture.teamA.name);
+    expect(cmAns).toContain(fixture.teamB.name);
+
+    const seedMsgs = buildInitialSeedChat(fixture.teamA.name, fixture.teamB.name);
+    expect(seedMsgs.length).toBeGreaterThanOrEqual(14);
+    for (const sm of seedMsgs) {
+      expect(moderateChatDeterministic(sm.text).safe).toBe(true);
+    }
+    const liveMeme = buildLiveStadiumChatMessage(wBall, sc);
+    expect(liveMeme.text).toContain(wBall.dismissedBatter!);
+    expect(moderateChatDeterministic(liveMeme.text).safe).toBe(true);
+
+    // Ensure consecutive regular deliveries produce distinct varied Hinglish lines (no +7+1 mod 8 repeats)
+    let prevText: string | null = null;
+    for (let s = 3; s <= 14; s++) {
+      const nb = simulateNextBall(sc, balls, s, fixture, { runs: 1 });
+      balls.push(nb);
+      sc = buildMatchScorecard(balls, meta);
+      const cm = buildLiveStadiumChatMessage(nb, sc, prevText);
+      expect(cm.text).not.toBe(prevText);
+      expect(moderateChatDeterministic(cm.text).safe).toBe(true);
+      prevText = cm.text;
+    }
   });
 });

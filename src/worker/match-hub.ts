@@ -14,6 +14,10 @@ import {
   simulateNextBall,
   type SimulateBallOverride,
 } from "../shared/simulator.ts";
+import {
+  buildInitialSeedChat,
+  buildLiveStadiumChatMessage,
+} from "../shared/stadium-chat.ts";
 import type {
   BallEvent,
   ChatMessage,
@@ -199,6 +203,7 @@ export class MatchHub extends DurableObject<Env> {
   private chatRateWindow = new Map<string, number[]>();
   private reactionCooldowns = new WeakMap<WebSocket, number>();
   private initializedFromMeta = false;
+  private lastCrowdChatText: string | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -452,6 +457,52 @@ export class MatchHub extends DurableObject<Env> {
         await this.ctx.storage.setAlarm(Date.now() + this.intervalMs);
       }
     }
+    this.ensureCrowdChatSeeded();
+  }
+
+  private ensureCrowdChatSeeded(): void {
+    const row = this.sql
+      .exec<{ c: number }>(
+        "SELECT COUNT(*) AS c FROM (SELECT user_id FROM chat_messages ORDER BY created_at DESC LIMIT 45) WHERE user_id LIKE 'sim_crowd_%'"
+      )
+      .toArray();
+    if ((row[0]?.c ?? 0) >= 8) return;
+
+    this.sql.exec("DELETE FROM chat_messages WHERE id LIKE 'chat_seed_%'");
+    const seeded = buildInitialSeedChat(this.teamA, this.teamB);
+    for (const msg of seeded) {
+      this.sql.exec(
+        "INSERT OR IGNORE INTO chat_messages (id, user_id, user_name, user_role, text, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        msg.id,
+        msg.userId,
+        msg.name,
+        msg.role,
+        msg.text,
+        msg.createdAt
+      );
+    }
+  }
+
+  private emitCrowdReactionForBall(ball: BallEvent, scorecard: MatchScorecard): void {
+    this.ensureCrowdChatSeeded();
+    const msg = buildLiveStadiumChatMessage(ball, scorecard, this.lastCrowdChatText);
+    this.lastCrowdChatText = msg.text;
+    this.sql.exec(
+      "INSERT INTO chat_messages (id, user_id, user_name, user_role, text, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      msg.id,
+      msg.userId,
+      msg.name,
+      msg.role,
+      msg.text,
+      msg.createdAt
+    );
+    // Keep crowd meme history bounded without deleting recent real user messages
+    this.sql.exec(
+      `DELETE FROM chat_messages
+       WHERE user_id LIKE 'sim_crowd_%'
+         AND id NOT IN (SELECT id FROM chat_messages WHERE user_id LIKE 'sim_crowd_%' ORDER BY created_at DESC LIMIT 80)`
+    );
+    this.broadcast({ type: "chat", message: msg });
   }
 
   async alarm(): Promise<void> {
@@ -779,9 +830,12 @@ export class MatchHub extends DurableObject<Env> {
       }
     }
 
-    // 4. Non-blocking async AI 1-line commentary upgrade & Web Push wicket alerts
+    // 4. Non-blocking async AI 1-line commentary upgrade, Web Push wicket alerts & continuous Hinglish crowd chat
     if (ball.isWicket) {
       this.ctx.waitUntil(this.dispatchWicketPushAsync(ball));
+    }
+    if (!override || ball.isWicket || ball.runsOffBat >= 4 || ball.seq % 2 === 0) {
+      this.emitCrowdReactionForBall(ball, updatedScorecard);
     }
     if (this.hasActiveViewers()) {
       this.ctx.waitUntil(this.enrichBallCommentaryAsync(ball));
@@ -828,6 +882,7 @@ export class MatchHub extends DurableObject<Env> {
   }
 
   private readChatHistory(): ChatMessage[] {
+    this.ensureCrowdChatSeeded();
     const rows = this.sql
       .exec<SqlChatRow>(
         "SELECT id, user_id, user_name, user_role, text, created_at FROM chat_messages ORDER BY created_at DESC LIMIT 60"
