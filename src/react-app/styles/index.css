@@ -2,6 +2,7 @@
 
 @layer base {
   :root {
+    color-scheme: dark;
     --bg-canvas: #070b14;
     --bg-surface: #0e1627;
     --bg-elevated: #141f36;
@@ -9,9 +10,12 @@
     --border-subtle: rgba(148, 163, 184, 0.16);
     --text-primary: #f8fafc;
     --text-secondary: #94a3b8;
+    --chat-bubble-bg: rgba(30, 41, 59, 0.62);
+    --chat-bubble-border: rgba(148, 163, 184, 0.16);
   }
 
   html.light {
+    color-scheme: light;
     --bg-canvas: #f1f5f9;
     --bg-surface: #ffffff;
     --bg-elevated: #f8fafc;
@@ -19,6 +23,8 @@
     --border-subtle: rgba(15, 23, 42, 0.14);
     --text-primary: #0f172a;
     --text-secondary: #475569;
+    --chat-bubble-bg: #f1f5f9;
+    --chat-bubble-border: rgba(15, 23, 42, 0.12);
   }
 
   body {
@@ -78,7 +84,8 @@ html.light .text-emerald-400 {
   color: #047857;
 }
 
-html.light .text-emerald-300 {
+html.light .text-emerald-300,
+html.light .text-emerald-100 {
   color: #065f46;
 }
 
@@ -94,8 +101,19 @@ html.light .text-rose-200 {
   color: #be123c;
 }
 
+html.light .text-sky-400,
 html.light .text-sky-300 {
   color: #0369a1;
+}
+
+html.light .text-violet-400,
+html.light .text-violet-300 {
+  color: #6d28d9;
+}
+
+html.light .text-teal-400,
+html.light .text-teal-300 {
+  color: #0f766e;
 }
 
 html.light .bg-slate-800\/70,
@@ -180,4 +198,34 @@ html.light .pitch-radar-box .text-slate-300 {
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+.chat-bubble-fan,
+.chat-bubble-ai {
+  background-color: var(--chat-bubble-bg);
+  border: 1px solid var(--chat-bubble-border);
+  color: var(--text-primary);
 }

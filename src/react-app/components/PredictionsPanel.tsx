@@ -308,7 +308,7 @@ export function PredictionsPanel({
             No settled predictions yet. Predict the next over to claim #1!
           </div>
         ) : (
-          <div className="max-h-[340px] overflow-x-auto overflow-y-auto overscroll-contain pr-0.5">
+          <div className="thin-scrollbar max-h-[340px] overflow-x-auto overflow-y-auto overscroll-contain pr-1">
             <table className="w-full text-left text-xs tabular-nums">
               <thead className="sticky top-0 z-10 border-b border-slate-800 bg-[var(--surface-elevated,rgba(15,23,42,0.96))] text-[10px] uppercase tracking-wider text-muted-token">
                 <tr>

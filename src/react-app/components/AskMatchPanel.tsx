@@ -209,6 +209,7 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
       const res = await api.askMatch(matchId, trimmed);
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       setHistory((prev) => [
+        ...prev.slice(-11),
         {
           id,
           question: trimmed,
@@ -217,9 +218,9 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
           auditTrace: res.auditTrace,
           citations: res.citations,
         },
-        ...prev.slice(0, 12),
       ]);
-      setExpandedTraceId(id);
+      // Keep Audit Trace collapsed by default so answers stay crisp and readable
+      setExpandedTraceId(null);
       setQuestion("");
       if (speakReplies && typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -474,23 +475,29 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
 
   useEffect(() => {
     const el = answersRef.current;
-    if (el && history.length > 0) {
-      el.scrollTop = 0;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
     }
-  }, [history.length]);
+  }, [history.length, asking]);
 
   return (
     <div
       className={
         fillHeight
-          ? "surface-elevated flex h-full min-h-0 flex-1 flex-col rounded-xl p-2.5"
-          : "surface-elevated flex h-[460px] flex-col rounded-xl p-3.5"
+          ? "surface-elevated flex h-full min-h-0 flex-1 flex-col rounded-2xl p-2.5 sm:p-3"
+          : "surface-elevated flex h-[480px] flex-col rounded-2xl p-3.5"
       }
     >
+      {/* Header */}
       <div className="flex shrink-0 items-center justify-between border-b border-slate-800/70 pb-2">
-        <div className="flex items-center gap-1.5 text-xs font-bold">
-          <Bot className="h-4 w-4 text-emerald-400" />
-          <span>Ask the Match (AI + Voice)</span>
+        <div className="flex items-center gap-2 text-xs font-bold">
+          <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
+            <Bot className="h-3.5 w-3.5" />
+          </span>
+          <span>Ask the Match</span>
+          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-400">
+            AI · Voice
+          </span>
         </div>
         <button
           type="button"
@@ -503,7 +510,7 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
           }}
           aria-pressed={speakReplies}
           title={speakReplies ? "Voice readout ON" : "Voice readout OFF"}
-          className="surface-card inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] font-semibold text-muted-token hover:text-slate-100"
+          className="surface-card inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[10px] font-semibold text-muted-token transition hover:text-slate-100"
         >
           {speakReplies ? (
             <Volume2 className="h-3.5 w-3.5 text-emerald-400" />
@@ -514,25 +521,25 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
         </button>
       </div>
 
-      {/* Suggestion & Red-Team Guardrail Sandbox chips (horizontal compact scroll on mobile) */}
-      <div className="mt-2 shrink-0 space-y-1.5">
-        <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
+      {/* Compact prompt & Red-Team guardrail chips */}
+      <div className="mt-2 shrink-0 space-y-1.5 border-b border-slate-800/50 pb-2">
+        <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
           {QUICK_PROMPTS.map((prompt) => (
             <button
               key={prompt}
               type="button"
               disabled={asking}
               onClick={() => void submitQuestion(prompt)}
-              className="surface-card shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] text-slate-300 transition hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-50"
+              className="surface-card shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-50"
             >
               {prompt}
             </button>
           ))}
         </div>
-        <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
-          <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-400">
+        <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
+          <span className="inline-flex shrink-0 items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider text-amber-400">
             <ShieldAlert className="h-3 w-3" />
-            Red-Team:
+            Guardrail:
           </span>
           {RED_TEAM_PROBES.map((probe) => (
             <button
@@ -540,7 +547,7 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
               type="button"
               disabled={asking}
               onClick={() => void submitQuestion(probe.query)}
-              className="shrink-0 whitespace-nowrap rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-50"
             >
               {probe.label}
             </button>
@@ -548,93 +555,129 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
         </div>
       </div>
 
-      {/* Answers feed (scrolls strictly inside container) */}
+      {/* Conversational AI thread (scrolls strictly inside container) */}
       <div
         ref={answersRef}
-        className="my-2 flex-1 min-h-0 space-y-2.5 overflow-y-auto overscroll-contain pr-1"
+        className="thin-scrollbar my-2 flex-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain pr-1.5"
       >
-        {history.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-700/80 p-4 text-center text-xs text-muted-token">
-            <ShieldCheck className="mx-auto mb-1.5 h-5 w-5 text-emerald-400" />
-            Every answer is verified by our Two-Stage Numeric Audit against stored SQLite data.
-            Try a Red-Team Trap above to inspect claim citations and hallucination refusals.
+        {history.length === 0 && !asking ? (
+          <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+            <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <p className="text-xs font-semibold">Ask anything about live match stats</p>
+            <p className="mt-1 max-w-[260px] text-[11px] leading-relaxed text-muted-token">
+              Grounded in stored ball-by-ball SQLite data — never invents stats. Tap a chip above
+              or use the mic.
+            </p>
           </div>
         ) : (
-          history.map((item) => {
-            const traceOpen = expandedTraceId === item.id;
-            return (
-              <div key={item.id} className="surface-card space-y-2 rounded-xl p-3 text-xs">
-                <div className="font-semibold text-emerald-400">Q: {item.question}</div>
-                <p className="leading-relaxed text-slate-200">{item.answer}</p>
-
-                {item.citations && item.citations.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {item.citations.map((cit, idx) => (
-                      <span
-                        key={`${item.id}-cit-${idx}`}
-                        title={cit.detail}
-                        className="surface-elevated rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400"
-                      >
-                        [{cit.label}: {cit.detail}]
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-token">
-                  <div className="inline-flex items-center gap-1">
-                    {item.auditTrace?.hallucinationBlocked ? (
-                      <AlertTriangle className="h-3 w-3 text-amber-400" />
-                    ) : (
-                      <ShieldCheck className="h-3 w-3 text-emerald-400" />
-                    )}
-                    <span>
-                      {item.auditTrace?.hallucinationBlocked
-                        ? "Hallucination Blocked -> Verified Fallback"
-                        : `Verified · ${item.provider}`}
-                      {item.auditTrace ? ` · ${item.auditTrace.latencyMs}ms` : ""}
-                    </span>
-                  </div>
-
-                  {item.auditTrace && (
-                    <button
-                      type="button"
-                      onClick={() => setExpandedTraceId(traceOpen ? null : item.id)}
-                      className="inline-flex items-center gap-0.5 font-semibold text-emerald-400 hover:underline"
-                    >
-                      <span>Audit Trace</span>
-                      {traceOpen ? (
-                        <ChevronUp className="h-3 w-3" />
-                      ) : (
-                        <ChevronDown className="h-3 w-3" />
-                      )}
-                    </button>
-                  )}
-                </div>
-
-                {traceOpen && item.auditTrace && (
-                  <div className="surface-elevated rounded-lg p-2 text-[10px] text-muted-token space-y-1">
-                    <div>
-                      Audited Numbers:{" "}
-                      <span className="font-mono text-slate-200">
-                        {item.auditTrace.auditedNumbers.length > 0
-                          ? item.auditTrace.auditedNumbers.join(", ")
-                          : "none (textual guardrail)"}
-                      </span>
+          <>
+            {history.map((item) => {
+              const traceOpen = expandedTraceId === item.id;
+              return (
+                <div key={item.id} className="space-y-2">
+                  {/* Right-aligned fan question bubble */}
+                  <div className="flex justify-end pl-10">
+                    <div className="max-w-[85%] rounded-2xl rounded-br-sm border border-emerald-500/35 bg-emerald-500/15 px-3 py-2 text-[12px] font-medium text-emerald-100">
+                      {item.question}
                     </div>
-                    {item.auditTrace.refusalCategory && (
-                      <div>
-                        Refusal Scope:{" "}
-                        <span className="font-mono text-rose-300">
-                          {item.auditTrace.refusalCategory}
-                        </span>
-                      </div>
-                    )}
                   </div>
-                )}
+
+                  {/* Left-aligned AI analyst reply */}
+                  <div className="flex items-start gap-2 pr-2">
+                    <div
+                      aria-hidden="true"
+                      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-emerald-500/35 bg-emerald-500/15 text-emerald-400"
+                    >
+                      <Bot className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="chat-bubble-ai min-w-0 flex-1 space-y-2 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs">
+                      <p className="text-[12.5px] leading-relaxed text-slate-200">{item.answer}</p>
+
+                      {item.citations && item.citations.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.citations.map((cit, idx) => (
+                            <span
+                              key={`${item.id}-cit-${idx}`}
+                              title={`${cit.label}: ${cit.detail}`}
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300"
+                            >
+                              <span className="font-bold">{cit.label}:</span>
+                              <span className="opacity-90">{cit.detail}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-700/30 pt-1.5 text-[10px] text-muted-token">
+                        <div className="inline-flex items-center gap-1">
+                          {item.auditTrace?.hallucinationBlocked ? (
+                            <AlertTriangle className="h-3 w-3 text-amber-400" />
+                          ) : (
+                            <ShieldCheck className="h-3 w-3 text-emerald-400" />
+                          )}
+                          <span>
+                            {item.auditTrace?.hallucinationBlocked
+                              ? "Guardrail Blocked -> Verified"
+                              : `Verified · ${item.provider}`}
+                            {item.auditTrace ? ` · ${item.auditTrace.latencyMs}ms` : ""}
+                          </span>
+                        </div>
+
+                        {item.auditTrace && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedTraceId(traceOpen ? null : item.id)}
+                            className="inline-flex items-center gap-0.5 font-semibold text-emerald-400 hover:underline"
+                          >
+                            <span>Audit Trace</span>
+                            {traceOpen ? (
+                              <ChevronUp className="h-3 w-3" />
+                            ) : (
+                              <ChevronDown className="h-3 w-3" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+
+                      {traceOpen && item.auditTrace && (
+                        <div className="surface-card space-y-1 rounded-xl p-2 text-[10px] text-muted-token">
+                          <div>
+                            Audited Numbers:{" "}
+                            <span className="font-mono text-slate-200">
+                              {item.auditTrace.auditedNumbers.length > 0
+                                ? item.auditTrace.auditedNumbers.join(", ")
+                                : "none (textual guardrail)"}
+                            </span>
+                          </div>
+                          {item.auditTrace.refusalCategory && (
+                            <div>
+                              Refusal Scope:{" "}
+                              <span className="font-mono text-rose-300">
+                                {item.auditTrace.refusalCategory}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {asking && (
+              <div className="flex items-start gap-2 pr-6">
+                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-emerald-500/35 bg-emerald-500/15 text-emerald-400">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                </div>
+                <div className="chat-bubble-ai rounded-2xl rounded-tl-sm px-3.5 py-2 text-[11px] text-muted-token">
+                  Checking stored match ledger…
+                </div>
               </div>
-            );
-          })
+            )}
+          </>
         )}
       </div>
 
@@ -642,7 +685,7 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
         <div
           role="status"
           aria-live="polite"
-          className="mb-2 flex items-center justify-between rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300"
+          className="mb-2 flex shrink-0 items-center justify-between rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300"
         >
           <span className="inline-flex items-center gap-1.5">
             {transcribing ? (
@@ -653,14 +696,14 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
             {transcribing
               ? "Transcribing speech with AI..."
               : voiceMode === "cloud-mic"
-                ? `Recording ${recordingSec}s / ${MAX_VOICE_SECONDS}s · Tap mic again to send`
-                : "Listening live · Speak your match question"}
+                ? `Recording ${recordingSec}s / ${MAX_VOICE_SECONDS}s · Tap mic again`
+                : "Listening live · Speak your question"}
           </span>
           {listening && (
             <button
               type="button"
               onClick={stopActiveVoiceCapture}
-              className="rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300"
+              className="rounded-lg bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300"
             >
               Stop & Ask
             </button>
@@ -669,12 +712,12 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
       )}
 
       {error && (
-        <p role="alert" className="mb-2 text-[11px] text-rose-400">
+        <p role="alert" className="mb-2 shrink-0 text-[11px] text-rose-400">
           {error}
         </p>
       )}
 
-      {/* Input + Mobile/Desktop Voice */}
+      {/* Pill Composer + Mobile/Desktop Voice */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -692,7 +735,7 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Ask about scorers, wickets..."
-          className="surface-card h-10 min-w-0 flex-1 rounded-xl px-2.5 text-base placeholder:text-slate-500 sm:h-9 sm:px-3 sm:text-xs"
+          className="surface-card h-10 min-w-0 flex-1 rounded-full px-3.5 text-base placeholder:text-slate-500 sm:h-9 sm:text-xs"
         />
         <button
           type="button"
@@ -707,7 +750,7 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
                 ? "Ask by voice (works on mobile & desktop)"
                 : "Microphone unsupported in this browser"
           }
-          className={`surface-card inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition sm:h-9 sm:w-9 ${
+          className={`surface-card inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition sm:h-9 sm:w-9 ${
             listening
               ? "border-rose-500 bg-rose-500/20 text-rose-300 animate-pulse"
               : "text-muted-token hover:text-emerald-400 disabled:opacity-40"
@@ -724,7 +767,7 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
         <button
           type="submit"
           disabled={asking || transcribing || !question.trim()}
-          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-emerald-500 px-3 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50 sm:h-9 sm:gap-1.5 sm:px-3.5"
+          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50 sm:h-9 sm:gap-1.5"
         >
           <Send className="h-3.5 w-3.5" />
           <span>{asking ? "..." : "Ask"}</span>
