@@ -5,6 +5,7 @@ import {
   LogIn,
   LogOut,
   Moon,
+  Palette,
   Radio,
   RefreshCw,
   Shield,
@@ -13,12 +14,15 @@ import {
 } from "lucide-react";
 import type { MatchInfo, PublicUser } from "../../shared/types.ts";
 import type { ConnectionState } from "../hooks/useMatchSocket.ts";
+import { UI_THEMES, type UiThemeId } from "../lib/themes.ts";
 import { BrandLogo } from "./BrandLogo.tsx";
 
 interface HeaderBarProps {
   matches: MatchInfo[];
   selectedMatchId: string;
   onSelectMatch: (id: string) => void;
+  uiTheme: UiThemeId;
+  onSelectUiTheme: (id: UiThemeId) => void;
   onGoHome?: () => void;
   connectionState: ConnectionState;
   lastSeq: number;
@@ -42,6 +46,8 @@ export function HeaderBar({
   matches,
   selectedMatchId,
   onSelectMatch,
+  uiTheme,
+  onSelectUiTheme,
   onGoHome,
   connectionState,
   lastSeq,
@@ -84,15 +90,15 @@ export function HeaderBar({
   }[connectionState];
 
   return (
-    <header className="header-glass sticky top-0 z-40 border-b backdrop-blur-md">
+    <header className="header-glass sticky top-0 z-40 overflow-x-hidden border-b backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
         {/* Brand + Match Selector */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 sm:gap-2.5">
           <button
             type="button"
             onClick={onGoHome}
             title="Back to Krikbuzz Live overview"
-            className="flex items-center gap-2 rounded-xl text-left transition hover:opacity-90"
+            className="flex shrink-0 items-center gap-2 rounded-xl text-left transition hover:opacity-90"
           >
             <BrandLogo size={34} />
             <div className="leading-tight">
@@ -115,7 +121,7 @@ export function HeaderBar({
             id="match-select"
             value={selectedMatchId}
             onChange={(e) => onSelectMatch(e.target.value)}
-            className="surface-elevated ml-1 max-w-[175px] truncate rounded-lg px-2.5 py-1.5 text-xs font-medium sm:max-w-[240px]"
+            className="surface-elevated max-w-[116px] truncate rounded-lg px-2 py-1.5 text-xs font-medium sm:ml-1 sm:max-w-[200px] sm:px-2.5"
           >
             {matches.length === 0 ? (
               <option value="demo">India vs Australia (demo)</option>
@@ -128,10 +134,32 @@ export function HeaderBar({
               ))
             )}
           </select>
+
+          {/* Multi-Theme Switcher (33 Default, 30, 29, 26, 27, 25, Existing) */}
+          <div className="surface-elevated inline-flex min-w-0 max-w-full items-center gap-1 rounded-lg px-2 py-1">
+            <Palette className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+            <label htmlFor="ui-theme-select" className="sr-only">
+              Select broadcast UI theme
+            </label>
+            <select
+              id="ui-theme-select"
+              value={uiTheme}
+              onChange={(e) => onSelectUiTheme(e.target.value as UiThemeId)}
+              aria-label="Broadcast UI theme"
+              title="Switch match centre UI theme"
+              className="max-w-[105px] truncate bg-transparent text-xs font-semibold focus:outline-none sm:max-w-[175px]"
+            >
+              {UI_THEMES.map((t) => (
+                <option key={t.id} value={t.id} className="bg-slate-900 text-slate-100">
+                  {t.shortLabel}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {/* Status + Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onReconnect}

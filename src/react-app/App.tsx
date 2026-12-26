@@ -15,6 +15,7 @@ import { AdminControls } from "./components/AdminControls.tsx";
 import { AskMatchPanel } from "./components/AskMatchPanel.tsx";
 import { AuthModal } from "./components/AuthModal.tsx";
 import { BallFeed } from "./components/BallFeed.tsx";
+import { SpidercamBackgroundCanvas } from "./components/BroadcastThemeCanvas.tsx";
 import { FanChatPanel } from "./components/FanChatPanel.tsx";
 import { HeaderBar } from "./components/HeaderBar.tsx";
 import { LandingPage } from "./components/LandingPage.tsx";
@@ -22,8 +23,17 @@ import { PredictionsPanel } from "./components/PredictionsPanel.tsx";
 import { ScorecardPanel } from "./components/ScorecardPanel.tsx";
 import { ScoreboardHero } from "./components/ScoreboardHero.tsx";
 import { SystemInspectorModal } from "./components/SystemInspectorModal.tsx";
+import { ThemedBroadcastHero } from "./components/ThemedBroadcastHero.tsx";
 import { useMatchSocket } from "./hooks/useMatchSocket.ts";
 import { api, loadStoredAuth, saveStoredAuth } from "./lib/api.ts";
+import {
+  getTeamColor,
+  readStoredNightRed,
+  readStoredUiTheme,
+  saveStoredNightRed,
+  saveStoredUiTheme,
+  type UiThemeId,
+} from "./lib/themes.ts";
 
 type MobileTab = "live" | "scorecard" | "predict" | "chat" | "ask";
 type LeftDesktopTab = "live" | "scorecard" | "admin";
@@ -44,6 +54,8 @@ export function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [systemModalOpen, setSystemModalOpen] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [uiTheme, setUiTheme] = useState<UiThemeId>(() => readStoredUiTheme());
+  const [nightRed, setNightRed] = useState<boolean>(() => readStoredNightRed());
   const [wicketAlertsEnabled, setWicketAlertsEnabled] = useState(false);
   const [wicketToast, setWicketToast] = useState<string | null>(null);
   const [predictionRefresh, setPredictionRefresh] = useState(0);
@@ -56,6 +68,18 @@ export function App() {
     document.documentElement.classList.toggle("light", theme === "light");
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
+
+  useEffect(() => {
+    saveStoredUiTheme(uiTheme);
+    document.documentElement.setAttribute("data-ui-theme", view === "match" ? uiTheme : "existing");
+  }, [uiTheme, view]);
+
+  useEffect(() => {
+    saveStoredNightRed(nightRed);
+    const activeNight =
+      view === "match" && nightRed && (uiTheme === "33" || uiTheme === "27" || uiTheme === "25");
+    document.documentElement.setAttribute("data-night-red", activeNight ? "true" : "false");
+  }, [nightRed, uiTheme, view]);
 
   // Verify stored JWT on boot
   useEffect(() => {
@@ -243,12 +267,22 @@ export function App() {
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.28 }}
-      className="min-h-screen pb-20 lg:pb-8"
+      className="relative min-h-screen pb-20 lg:pb-8"
     >
+      {uiTheme === "25" && (
+        <SpidercamBackgroundCanvas
+          latestBall={balls[balls.length - 1] ?? null}
+          colorA={getTeamColor(scorecard?.teamAShort, "#0A66C2")}
+          colorB={getTeamColor(scorecard?.teamBShort, "#EAB308")}
+          nightRed={nightRed}
+        />
+      )}
       <HeaderBar
         matches={syncedMatches}
         selectedMatchId={selectedMatchId}
         onSelectMatch={setSelectedMatchId}
+        uiTheme={uiTheme}
+        onSelectUiTheme={setUiTheme}
         onGoHome={() => setView("landing")}
         connectionState={connectionState}
         lastSeq={lastSeq}
@@ -272,7 +306,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="mx-auto mt-3 max-w-7xl px-3 sm:px-5"
+          className="relative z-10 mx-auto mt-3 max-w-7xl px-3 sm:px-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-300 shadow-lg">
             <span>
@@ -294,7 +328,7 @@ export function App() {
         <div
           role="status"
           aria-live="assertive"
-          className="mx-auto mt-3 max-w-7xl px-3 sm:px-5"
+          className="relative z-10 mx-auto mt-3 max-w-7xl px-3 sm:px-5"
         >
           <div className="rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-2.5 text-xs font-bold text-rose-200 shadow-lg">
             {wicketToast}
@@ -302,7 +336,7 @@ export function App() {
         </div>
       )}
 
-      <main className="mx-auto mt-4 max-w-7xl space-y-4 px-3 sm:px-5">
+      <main className="relative z-10 mx-auto mt-4 max-w-7xl space-y-4 px-3 sm:px-5">
         {loading && !scorecard ? (
           <div className="space-y-3">
             <div className="surface-card h-44 animate-pulse rounded-2xl" />
@@ -325,16 +359,32 @@ export function App() {
           </div>
         ) : scorecard ? (
           <>
-            <ScoreboardHero
-              match={match}
-              scorecard={scorecard}
-              balls={balls}
-              inningsSummaries={inningsSummaries}
-              offlineCachedAt={offlineCachedAt}
-              floatingReactions={floatingReactions}
-              onSendReaction={(emoji) => sendReaction(emoji, user?.name ?? "Fan")}
-              monteCarlo={monteCarlo}
-            />
+            {uiTheme === "existing" ? (
+              <ScoreboardHero
+                match={match}
+                scorecard={scorecard}
+                balls={balls}
+                inningsSummaries={inningsSummaries}
+                offlineCachedAt={offlineCachedAt}
+                floatingReactions={floatingReactions}
+                onSendReaction={(emoji) => sendReaction(emoji, user?.name ?? "Fan")}
+                monteCarlo={monteCarlo}
+              />
+            ) : (
+              <ThemedBroadcastHero
+                themeId={uiTheme}
+                match={match}
+                scorecard={scorecard}
+                balls={balls}
+                inningsSummaries={inningsSummaries}
+                offlineCachedAt={offlineCachedAt}
+                floatingReactions={floatingReactions}
+                onSendReaction={(emoji) => sendReaction(emoji, user?.name ?? "Fan")}
+                monteCarlo={monteCarlo}
+                nightRed={nightRed}
+                onToggleNightRed={() => setNightRed((v) => !v)}
+              />
+            )}
 
             {/* Desktop Bento Split (lg+) */}
             <div className="hidden gap-4 lg:grid lg:grid-cols-12">
