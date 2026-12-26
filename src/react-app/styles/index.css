@@ -121,6 +121,18 @@ html.light select option {
   color: #0f172a;
 }
 
+html.light .hero-gradient-text {
+  background-image: linear-gradient(to right, #059669, #0d9488, #d97706);
+}
+
+html.light .pitch-radar-box .text-emerald-300 {
+  color: #6ee7b7;
+}
+
+html.light .pitch-radar-box .text-slate-300 {
+  color: #cbd5e1;
+}
+
 @keyframes ballPop {
   0% {
     opacity: 0;

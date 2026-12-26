@@ -77,6 +77,18 @@ export function App() {
       .catch(() => {});
   }, [selectedMatchId]);
 
+  const syncedMatches = matches.map((m) =>
+    m.id === selectedMatchId && scorecard
+      ? {
+          ...m,
+          teamA: scorecard.teamA,
+          teamB: scorecard.teamB,
+          teamAShort: scorecard.teamAShort,
+          teamBShort: scorecard.teamBShort,
+        }
+      : m
+  );
+
   const handleWicket = useCallback(
     (ball: BallEvent) => {
       const alertText = `WICKET! ${ball.dismissedBatter ?? ball.striker} (${ball.wicketType ?? "out"}) by ${ball.bowler} — ${ball.battingTeam} ${ball.teamScore}/${ball.teamWickets}`;
@@ -195,7 +207,7 @@ export function App() {
           transition={{ duration: 0.25 }}
         >
           <LandingPage
-            matches={matches}
+            matches={syncedMatches}
             scorecard={scorecard}
             balls={balls}
             connectionState={connectionState}
@@ -218,7 +230,7 @@ export function App() {
       className="min-h-screen pb-20 lg:pb-8"
     >
       <HeaderBar
-        matches={matches}
+        matches={syncedMatches}
         selectedMatchId={selectedMatchId}
         onSelectMatch={setSelectedMatchId}
         onGoHome={() => setView("landing")}

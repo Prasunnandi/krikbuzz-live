@@ -166,7 +166,7 @@ export function LandingPage({
 
               <h1 className="text-4xl font-black tracking-tight sm:text-5xl lg:text-[54px] lg:leading-[1.06]">
                 Every Ball.{" "}
-                <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 bg-clip-text text-transparent">
+                <span className="hero-gradient-text bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 bg-clip-text text-transparent">
                   Zero Latency.
                 </span>{" "}
                 Pure Cricket Intelligence.
@@ -255,7 +255,7 @@ export function LandingPage({
                 </div>
 
                 {/* Live Animated SVG Stadium Pitch & Ball Trajectory Radar */}
-                <div className="relative my-4 flex flex-col items-center justify-center rounded-2xl border border-emerald-500/20 bg-gradient-to-b from-emerald-950/35 via-slate-950/50 to-slate-950/75 p-4 text-white">
+                <div className="pitch-radar-box relative my-4 flex flex-col items-center justify-center rounded-2xl border border-emerald-500/25 bg-gradient-to-b from-[#0A1F24] via-[#0B1628] to-[#08101E] p-4 text-white">
                   <svg
                     viewBox="0 0 300 200"
                     className="h-44 w-full max-w-[320px]"
