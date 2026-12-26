@@ -376,6 +376,20 @@ export class MatchHub extends DurableObject<Env> {
       this.scorecardCache = null;
     }
 
+    if (!config.isAlwaysLive && (this.teamA !== config.teamA || this.teamB !== config.teamB)) {
+      this.fixtureIndex = config.matchId === "mi-csk" ? 1 : 0;
+      this.teamA = config.teamA;
+      this.teamB = config.teamB;
+      this.teamAShort = config.teamAShort;
+      this.teamBShort = config.teamBShort;
+      this.setMeta("fixture_index", String(this.fixtureIndex));
+      this.setMeta("team_a", this.teamA);
+      this.setMeta("team_b", this.teamB);
+      this.setMeta("team_a_short", this.teamAShort);
+      this.setMeta("team_b_short", this.teamBShort);
+      this.scorecardCache = null;
+    }
+
     if (this.isAlwaysLive && !this.simPaused) {
       if (this.lastSeq === 0) {
         await this.emitNextBall();
@@ -896,6 +910,13 @@ export class MatchHub extends DurableObject<Env> {
         },
       };
     }
+
+    // Stamp completed post time so sequential posts within 10s count from acceptance time
+    const postedAt = Date.now();
+    const updatedWindow = (this.chatRateWindow.get(user.id) ?? [])
+      .filter((ts) => ts !== reservationId && postedAt - ts < 10_000);
+    updatedWindow.push(postedAt);
+    this.chatRateWindow.set(user.id, updatedWindow);
 
     const msg: ChatMessage = {
       id: `chat_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,

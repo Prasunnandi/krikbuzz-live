@@ -43,19 +43,24 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 
+const configuredMatches = new Set<string>();
+
 async function getHubStub(env: Env, match: MatchInfo) {
   const stub = env.MATCH_HUB.getByName(match.id);
-  const intervalMs = Number.parseInt(env.DEMO_BALL_INTERVAL_MS ?? "2800", 10) || 2800;
-  await stub.configureAndEnsureLoop({
-    matchId: match.id,
-    oversLimit: match.oversLimit,
-    isAlwaysLive: match.isAlwaysLive,
-    teamA: match.teamA,
-    teamB: match.teamB,
-    teamAShort: match.teamAShort,
-    teamBShort: match.teamBShort,
-    intervalMs,
-  });
+  if (!configuredMatches.has(match.id) || match.isAlwaysLive) {
+    const intervalMs = Number.parseInt(env.DEMO_BALL_INTERVAL_MS ?? "2800", 10) || 2800;
+    await stub.configureAndEnsureLoop({
+      matchId: match.id,
+      oversLimit: match.oversLimit,
+      isAlwaysLive: match.isAlwaysLive,
+      teamA: match.teamA,
+      teamB: match.teamB,
+      teamAShort: match.teamAShort,
+      teamBShort: match.teamBShort,
+      intervalMs,
+    });
+    configuredMatches.add(match.id);
+  }
   return stub;
 }
 

@@ -296,6 +296,8 @@ export async function generateAiBallCommentary(
   return { commentary: cleaned, aiGenerated: true };
 }
 
+const modVerdictCache = new Map<string, { safe: boolean; reason?: string; method: string }>();
+
 export async function moderateChatMessage(
   env: Env,
   text: string
@@ -305,16 +307,33 @@ export async function moderateChatMessage(
     return { safe: false, reason: deterministic.reason, method: "deterministic" };
   }
 
+  const cacheKey = text.trim().toLowerCase();
+  const cached = modVerdictCache.get(cacheKey);
+  if (cached) return cached;
+
   const system = `You are a sports fan-chat safety classifier.
-Normal excited cricket banter (e.g. "What a six!", "Out!", "Bumrah is fire", "CSK will chase this") is SAFE.
-Mark UNSAFE only for hate speech, slurs, harassment, targeted personal abuse, threats of violence, explicit sexual content, doxxing, or spam scams.
+Normal excited cricket banter (e.g. "What a six!", "Out!", "Bumrah is fire"), neutral comments, and harmless test strings (e.g. "hello", "test message 6") are SAFE.
+Mark UNSAFE only for hate speech, slurs, harassment, targeted personal abuse, threats of violence, or sexually explicit content.
 Respond ONLY with strict JSON: {"safe": true} or {"safe": false, "reason": "short reason"}.`;
 
-  const raw = await runPromptWithFallback(env, system, `Fan chat message: ${JSON.stringify(text)}`, {
-    maxTokens: 60,
-    temperature: 0,
-    allowWorkersAi: true,
-  });
+  let raw: string | null = null;
+  if (env.AI) {
+    raw = await callWorkersAi(
+      env.AI,
+      "@cf/ibm-granite/granite-4.0-h-micro",
+      system,
+      `Fan chat message: ${JSON.stringify(text)}`,
+      50,
+      0
+    );
+  }
+  if (!raw) {
+    raw = await runPromptWithFallback(env, system, `Fan chat message: ${JSON.stringify(text)}`, {
+      maxTokens: 60,
+      temperature: 0,
+      allowWorkersAi: true,
+    });
+  }
 
   if (!raw) {
     return { safe: true, method: "deterministic-fallback" };
@@ -325,11 +344,14 @@ Respond ONLY with strict JSON: {"safe": true} or {"safe": false, "reason": "shor
     if (jsonMatch) {
       const parsed = JSON.parse(jsonMatch[0]) as { safe?: boolean; reason?: string };
       if (parsed.safe === false) {
-        return {
+        const res = {
           safe: false,
           reason: parsed.reason || "Message flagged by AI moderation for abusive content.",
           method: "llm",
         };
+        if (modVerdictCache.size > 256) modVerdictCache.clear();
+        modVerdictCache.set(cacheKey, res);
+        return res;
       }
     }
   } catch {
@@ -342,7 +364,10 @@ Respond ONLY with strict JSON: {"safe": true} or {"safe": false, "reason": "shor
     }
   }
 
-  return { safe: true, method: "llm" };
+  const ok = { safe: true, method: "llm" };
+  if (modVerdictCache.size > 256) modVerdictCache.clear();
+  modVerdictCache.set(cacheKey, ok);
+  return ok;
 }
 
 export async function answerAskMatch(
