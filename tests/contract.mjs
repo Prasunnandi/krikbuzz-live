@@ -155,11 +155,13 @@ async function run() {
   console.log("✓ M3 WebSocket replay before live delivery with increasing seq");
 
   // 6. Predictions locking, no double prediction, scoring & leaderboard on mi-csk
-  await jsonFetch("/api/matches/mi-csk/simulate", {
+  const resetRes = await jsonFetch("/api/matches/mi-csk/simulate", {
     method: "POST",
     headers: { Authorization: `Bearer ${adminToken}` },
     body: JSON.stringify({ action: "reset" }),
   });
+  const firstBallWasLegal = Boolean(resetRes.data.balls?.[0]?.isLegal);
+  const remainingInOver1 = firstBallWasLegal ? 5 : 6;
 
   // Reset emits ball 1 of Over 1 -> Over 1 is locked, Over 2 is open
   const lockPred = await jsonFetch("/api/matches/mi-csk/predictions", {
@@ -183,8 +185,8 @@ async function run() {
   });
   assert.equal(dupPred.status, 409);
 
-  // Complete Over 1 (5 more legal balls of 1 run) + Over 2 (6 balls of 1 run = 6 runs -> exact '6-10' => +10 pts!)
-  for (let i = 0; i < 5; i++) {
+  // Complete Over 1 (accounting for whether ball 1 was a legal delivery or extra) + Over 2 (6 balls of 1 run = 6 runs -> exact '6-10' => +10 pts!)
+  for (let i = 0; i < remainingInOver1; i++) {
     await jsonFetch("/api/matches/mi-csk/simulate", {
       method: "POST",
       headers: { Authorization: `Bearer ${adminToken}` },
