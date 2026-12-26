@@ -25,8 +25,8 @@ function canUseWorkersAiForCommentary(): boolean {
   }
   const now = Date.now();
   // Cap free Workers AI commentary calls to protect the 10k neurons/day free budget
-  if (workersAiDailyCalls >= 350) return false;
-  if (now - lastWorkersAiBallCallAt < 6000) return false;
+  if (workersAiDailyCalls >= 1500) return false;
+  if (now - lastWorkersAiBallCallAt < 2000) return false;
   lastWorkersAiBallCallAt = now;
   workersAiDailyCalls += 1;
   return true;
@@ -160,15 +160,24 @@ async function runPromptWithFallback(
       if (out) return out;
     }
     if (options.allowWorkersAi !== false && env.AI) {
-      const out = await callWorkersAi(
+      const scout = await callWorkersAi(
         env.AI,
-        "@cf/meta/llama-3.1-8b-instruct-fp8",
+        "@cf/meta/llama-4-scout-17b-16e-instruct",
         system,
         user,
         maxTokens,
         temperature
       );
-      if (out) return out;
+      if (scout) return scout;
+      const llama70b = await callWorkersAi(
+        env.AI,
+        "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        system,
+        user,
+        maxTokens,
+        temperature
+      );
+      if (llama70b) return llama70b;
     }
   } catch {
     return null;
@@ -238,6 +247,9 @@ export async function generateAiBallCommentary(
     String(ball.teamScore),
     String(ball.teamWickets),
     `${ball.teamScore}/${ball.teamWickets}`,
+    String(ball.runRate),
+    ball.runRate.toFixed(1),
+    ball.runRate.toFixed(2),
   ]);
   const nums = cleaned.match(/\b\d+(?:\.\d+)?\b/g) ?? [];
   for (const n of nums) {
