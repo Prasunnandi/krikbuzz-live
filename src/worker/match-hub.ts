@@ -384,6 +384,21 @@ export class MatchHub extends DurableObject<Env> {
     return this.scorecardCache;
   }
 
+  private resolvePresetIndex(matchId: string): number {
+    switch (matchId) {
+      case "mi-csk":
+        return 1;
+      case "rcb-kkr":
+        return 2;
+      case "eng-sa":
+        return 3;
+      case "rr-srh":
+        return 4;
+      default:
+        return 0;
+    }
+  }
+
   async configureAndEnsureLoop(config: HubMatchConfig): Promise<void> {
     if (!this.initializedFromMeta || this.matchId !== config.matchId) {
       this.matchId = config.matchId;
@@ -391,7 +406,7 @@ export class MatchHub extends DurableObject<Env> {
       this.isAlwaysLive = config.isAlwaysLive;
       this.intervalMs = Math.min(3000, Math.max(1000, config.intervalMs));
       if (!this.initializedFromMeta) {
-        const presetIdx = config.matchId === "mi-csk" ? 1 : 0;
+        const presetIdx = this.resolvePresetIndex(config.matchId);
         this.fixtureIndex = presetIdx;
         this.teamA = config.teamA;
         this.teamB = config.teamB;
@@ -414,7 +429,7 @@ export class MatchHub extends DurableObject<Env> {
     }
 
     if (!config.isAlwaysLive && (this.teamA !== config.teamA || this.teamB !== config.teamB)) {
-      this.fixtureIndex = config.matchId === "mi-csk" ? 1 : 0;
+      this.fixtureIndex = this.resolvePresetIndex(config.matchId);
       this.teamA = config.teamA;
       this.teamB = config.teamB;
       this.teamAShort = config.teamAShort;

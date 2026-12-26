@@ -448,9 +448,9 @@ export default {
 
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
     await ensureDatabase(env);
-    const demo = await getMatchById(env.DB, "demo");
-    if (demo) {
-      await getHubStub(env, demo);
-    }
+    const allMatches = await listMatches(env.DB);
+    await Promise.all(
+      allMatches.filter((m) => m.isAlwaysLive).map((m) => getHubStub(env, m))
+    );
   },
 };

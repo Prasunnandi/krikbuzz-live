@@ -571,6 +571,20 @@ export function LandingPage({
                     <div className="text-xs text-muted-token">
                       {m.series} · {m.venue}
                     </div>
+                    {m.scoreSummary?.innings1 && (
+                      <div className="mt-1.5 flex flex-wrap gap-2 text-[11px] font-bold tabular-nums text-emerald-400">
+                        <span>
+                          {m.scoreSummary.innings1.team} {m.scoreSummary.innings1.runs}/
+                          {m.scoreSummary.innings1.wickets} ({m.scoreSummary.innings1.overs})
+                        </span>
+                        {m.scoreSummary.innings2 && (
+                          <span className="text-amber-400">
+                            · {m.scoreSummary.innings2.team} {m.scoreSummary.innings2.runs}/
+                            {m.scoreSummary.innings2.wickets} ({m.scoreSummary.innings2.overs})
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
                     <ArrowRight className="h-4 w-4" />

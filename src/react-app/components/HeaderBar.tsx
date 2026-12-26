@@ -122,7 +122,7 @@ export function HeaderBar({
             ) : (
               matches.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.id === "demo" ? "🔴 " : ""}
+                  {m.isAlwaysLive ? "🔴 " : ""}
                   {m.teamAShort} vs {m.teamBShort} ({m.id})
                 </option>
               ))

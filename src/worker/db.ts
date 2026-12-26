@@ -69,7 +69,7 @@ export async function ensureDatabase(env: Env): Promise<string> {
       const now = new Date().toISOString();
       const oversLimit = Number.parseInt(env.DEMO_OVERS_LIMIT ?? "10", 10) || 10;
 
-      // Seed the mandatory always-live 'demo' match and a secondary live showcase match
+      // Seed the mandatory always-live 'demo' match, two extra always-live matches, and an admin test match
       await db.batch([
         db
           .prepare(
@@ -88,6 +88,48 @@ export async function ensureDatabase(env: Env): Promise<string> {
             "IND",
             "AUS",
             "Wankhede Stadium, Mumbai",
+            "live",
+            1,
+            now
+          ),
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO matches
+              (id, title, series, format, overs_limit, team_a, team_b, team_a_short, team_b_short, venue, status, is_always_live, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            "rcb-kkr",
+            "Bengaluru Royals vs Kolkata Knights",
+            "Indian T10 Premier",
+            "T10",
+            10,
+            "Bengaluru Royals",
+            "Kolkata Knights",
+            "RCB",
+            "KKR",
+            "M. Chinnaswamy Stadium, Bengaluru",
+            "live",
+            1,
+            now
+          ),
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO matches
+              (id, title, series, format, overs_limit, team_a, team_b, team_a_short, team_b_short, venue, status, is_always_live, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            "eng-sa",
+            "England vs South Africa · Day-Night Clash",
+            "Krikbuzz Global Series",
+            "T10",
+            10,
+            "England",
+            "South Africa",
+            "ENG",
+            "SA",
+            "The Oval, London",
             "live",
             1,
             now
