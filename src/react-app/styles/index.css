@@ -380,6 +380,47 @@ html.light .pitch-radar-box .text-slate-300 {
   color: #ffffff;
 }
 
+.m02-stadium-stage .m02-amber-ink {
+  color: #fcd34d;
+}
+
+.m02-stadium-stage .m02-panel {
+  background: rgba(255, 255, 255, 0.075);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+}
+
+.m02-stadium-stage .m02-pill-btn {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+}
+
+.m02-stadium-stage .m02-pill-btn:hover {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.5);
+}
+
+html.light .m02-stadium-stage .m02-mint-ink {
+  color: #6ee7b7;
+}
+
+html.light .m02-stadium-stage .m02-sub-ink {
+  color: #a7f3d0;
+}
+
+html.light .m02-stadium-stage .m02-muted-ink {
+  color: rgba(226, 232, 240, 0.8);
+}
+
+html.light .m02-stadium-stage .m02-white-ink {
+  color: #ffffff;
+}
+
+html.light .m02-stadium-stage .m02-amber-ink {
+  color: #fcd34d;
+}
+
 .m3-tonal-surface {
   background: rgba(5, 150, 105, 0.09);
   border: 1px solid rgba(5, 150, 105, 0.24);

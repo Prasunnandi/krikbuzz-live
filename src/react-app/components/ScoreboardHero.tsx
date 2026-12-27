@@ -89,10 +89,10 @@ export function ScoreboardHero({
   const badgeTone = (label: string, isWicket: boolean, isBoundary: boolean) => {
     if (isWicket) return "bg-rose-500 text-white border-rose-400";
     if (label === "6") return "bg-amber-400 text-slate-950 border-amber-300 font-extrabold";
-    if (isBoundary) return "bg-emerald-500 text-slate-950 border-emerald-400 font-extrabold";
+    if (isBoundary) return "bg-emerald-400 text-slate-950 border-emerald-300 font-extrabold";
     if (label.includes("wd") || label.includes("nb"))
-      return "bg-amber-500/20 text-amber-300 border-amber-500/40";
-    return "surface-elevated text-slate-200";
+      return "bg-amber-400/25 text-amber-200 border-amber-400/45";
+    return "bg-white/15 text-white border-white/15";
   };
 
   const showOfflineBanner = isOffline || Boolean(offlineCachedAt);
@@ -262,10 +262,14 @@ export function ScoreboardHero({
         </div>
       )}
 
-      <div className="surface-card relative overflow-hidden rounded-2xl p-4 sm:p-5">
+      <div className="m02-stadium-stage relative overflow-hidden rounded-[24px] p-4 shadow-xl shadow-emerald-950/20 sm:p-5">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-500/10 blur-3xl"
+          className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-emerald-400/15 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-12 bottom-0 h-36 w-36 rounded-full bg-teal-400/10 blur-3xl"
         />
 
         {/* Floating Live Crowd Reactions */}
@@ -294,14 +298,14 @@ export function ScoreboardHero({
         </div>
 
         {/* Match Title & Meta */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/70 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/12 pb-3">
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-emerald-400">
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+              <span className="m02-mint-ink inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-400/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider">
                 <Zap className="h-3 w-3" />
                 {match?.isAlwaysLive ? "Always Live" : "Live"}
               </span>
-              <span className="text-muted-token">
+              <span className="m02-muted-ink">
                 {match?.series ?? "Krikbuzz Series"} · Cycle #{scorecard.matchCycle}
               </span>
               {slaBadgeText && (
@@ -309,17 +313,17 @@ export function ScoreboardHero({
                   type="button"
                   onClick={onOpenSystemModal}
                   title="Real-Time Delivery SLA & Zero-Gap Sequence Monitor (Click for P50/P95/Max Telemetry)"
-                  className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-300 transition hover:border-emerald-500/50"
+                  className="m02-pill-btn m02-mint-ink inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold tabular-nums transition"
                 >
                   <Activity className="h-2.5 w-2.5" />
                   <span>{slaBadgeText}</span>
                 </button>
               )}
             </div>
-            <h1 className="mt-1 text-base font-bold tracking-tight sm:text-lg">
+            <h1 className="m02-white-ink mt-1 text-base font-bold tracking-tight sm:text-lg">
               {scorecard.teamA} vs {scorecard.teamB}
             </h1>
-            <p className="text-xs text-muted-token">
+            <p className="m02-muted-ink text-xs">
               {match?.venue ?? "Stadium"} · {scorecard.oversLimit}-Over Match
             </p>
           </div>
@@ -332,8 +336,8 @@ export function ScoreboardHero({
                 aria-pressed={sfxEnabled}
                 aria-label={sfxEnabled ? "Mute cricket sound effects" : "Enable cricket sound effects"}
                 title={sfxEnabled ? "Zero-Byte Cricket Audio SFX ON (Click to mute)" : "Enable Zero-Byte Cricket Sound Effects"}
-                className={`surface-elevated inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold transition hover:border-emerald-500/40 ${
-                  sfxEnabled ? "text-emerald-400" : "text-muted-token"
+                className={`m02-pill-btn inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition ${
+                  sfxEnabled ? "m02-mint-ink" : "m02-muted-ink"
                 }`}
               >
                 {sfxEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
@@ -346,7 +350,7 @@ export function ScoreboardHero({
                 onClick={onShareCard}
                 aria-label="Share match scorecard"
                 title="One-tap Share Match Scorecard & Rank"
-                className="surface-elevated inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold text-emerald-400 transition hover:border-emerald-500/40"
+                className="m02-pill-btn m02-mint-ink inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition"
               >
                 {shareFeedback ? (
                   <>
@@ -367,31 +371,31 @@ export function ScoreboardHero({
                 onClick={onToggleCompact}
                 aria-expanded={true}
                 aria-label="Collapse scoreboard details"
-                className="surface-elevated inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-emerald-400 transition hover:border-emerald-500/40 lg:hidden"
+                className="m02-pill-btn m02-mint-ink inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition lg:hidden"
               >
                 <span>Less</span>
                 <ChevronUp className="h-3.5 w-3.5" />
               </button>
             )}
             {scorecard.resultText ? (
-              <div className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300">
+              <div className="m02-amber-ink inline-flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/15 px-3 py-1.5 text-xs font-bold">
                 <Trophy className="h-4 w-4" />
                 <span>{scorecard.resultText}</span>
               </div>
             ) : scorecard.target !== null ? (
-              <div className="rounded-xl bg-emerald-500/10 px-3 py-1.5 text-xs">
-                <span className="text-muted-token">Target </span>
-                <span className="font-bold tabular-nums text-emerald-400">
+              <div className="rounded-xl border border-emerald-400/35 bg-emerald-400/15 px-3 py-1.5 text-xs">
+                <span className="m02-muted-ink">Target </span>
+                <span className="m02-mint-ink font-bold tabular-nums">
                   {scorecard.target}
                 </span>
                 {scorecard.requiredRuns !== null && (
-                  <span className="ml-2 font-semibold tabular-nums">
+                  <span className="m02-sub-ink ml-2 font-semibold tabular-nums">
                     · Need {scorecard.requiredRuns} in {scorecard.ballsRemaining}b
                   </span>
                 )}
               </div>
             ) : (
-              <div className="rounded-xl bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-300">
+              <div className="m02-panel m02-muted-ink rounded-xl px-3 py-1.5 text-xs font-medium">
                 1st Innings in progress
               </div>
             )}
@@ -405,25 +409,25 @@ export function ScoreboardHero({
         >
           <div className="lg:col-span-5">
             <div className="flex items-baseline gap-3">
-              <span className="rounded-lg bg-emerald-500/15 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-400">
+              <span className="m02-mint-ink rounded-lg border border-emerald-400/35 bg-emerald-400/15 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide">
                 {activeInn?.battingTeam}
               </span>
-              <span className="text-xs text-muted-token">
+              <span className="m02-muted-ink text-xs">
                 Innings {scorecard.currentInnings}
               </span>
             </div>
 
             <div className="mt-1.5 flex items-baseline gap-3">
-              <span className="text-4xl font-black tracking-tight tabular-nums sm:text-5xl">
+              <span className="m02-score-display m02-white-ink text-5xl tracking-tight tabular-nums sm:text-6xl">
                 {activeInn?.runs ?? 0}/{activeInn?.wickets ?? 0}
               </span>
-              <div className="text-sm text-muted-token tabular-nums">
-                <span className="font-semibold text-slate-200">
+              <div className="m02-muted-ink text-sm tabular-nums">
+                <span className="m02-white-ink font-semibold">
                   ({activeInn?.overs ?? "0.0"} ov)
                 </span>
                 <span className="ml-2">CRR {activeInn?.runRate.toFixed(2) ?? "0.00"}</span>
                 {scorecard.requiredRunRate !== null && (
-                  <span className="ml-2 text-amber-300">
+                  <span className="m02-amber-ink ml-2 font-semibold">
                     · RRR {scorecard.requiredRunRate.toFixed(2)}
                   </span>
                 )}
@@ -431,20 +435,20 @@ export function ScoreboardHero({
             </div>
 
             {scorecard.currentInnings === 2 && inn1 && (
-              <p className="mt-1 text-xs text-muted-token tabular-nums">
+              <p className="m02-sub-ink mt-1 text-xs font-medium tabular-nums">
                 {inn1.battingTeam} 1st Inn: {inn1.runs}/{inn1.wickets} ({inn1.overs} ov)
               </p>
             )}
           </div>
 
           {/* Batters & Bowler */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:col-span-7">
-            <div className="surface-elevated rounded-xl p-3">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-token">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:col-span-7">
+            <div className="m02-panel rounded-2xl p-3.5">
+              <p className="m02-muted-ink text-[10px] font-bold uppercase tracking-wider">
                 Batters on Crease
               </p>
               <div className="mt-1.5 space-y-1 text-xs tabular-nums">
-                <div className="flex items-center justify-between font-semibold">
+                <div className="m02-white-ink flex items-center justify-between font-semibold">
                   <span className="truncate">
                     {scorecard.activeStriker ? `${scorecard.activeStriker} *` : "Waiting..."}
                   </span>
@@ -454,7 +458,7 @@ export function ScoreboardHero({
                       : "0 (0)"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-muted-token">
+                <div className="m02-muted-ink flex items-center justify-between">
                   <span className="truncate">{scorecard.activeNonStriker ?? "—"}</span>
                   <span>
                     {nonStrikerStats
@@ -462,12 +466,12 @@ export function ScoreboardHero({
                       : "0 (0)"}
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-center justify-between border-t border-slate-800/60 pt-1.5 text-[11px] tabular-nums">
-                  <span className="inline-flex items-center gap-1 text-muted-token">
-                    <Users className="h-3 w-3 text-emerald-400" />
+                <div className="mt-1.5 flex items-center justify-between border-t border-white/12 pt-1.5 text-[11px] tabular-nums">
+                  <span className="m02-muted-ink inline-flex items-center gap-1">
+                    <Users className="m02-mint-ink h-3 w-3" />
                     <span>Partnership</span>
                   </span>
-                  <span className="font-bold text-emerald-400">
+                  <span className="m02-mint-ink font-bold">
                     {partnership.runs} ({partnership.balls}b) · {partnership.fours}×4{" "}
                     {partnership.sixes}×6
                   </span>
@@ -475,31 +479,31 @@ export function ScoreboardHero({
               </div>
             </div>
 
-            <div className="surface-elevated rounded-xl p-3">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-token">
+            <div className="m02-panel rounded-2xl p-3.5">
+              <p className="m02-muted-ink text-[10px] font-bold uppercase tracking-wider">
                 Current Bowler & Over {scorecard.currentOver}
               </p>
               <div className="mt-1.5 flex items-center justify-between text-xs tabular-nums">
-                <span className="truncate font-semibold">
+                <span className="m02-white-ink truncate font-semibold">
                   {scorecard.activeBowler ?? "Waiting..."}
                 </span>
-                <span className="text-muted-token">
+                <span className="m02-muted-ink">
                   {bowlerStats
                     ? `${bowlerStats.wickets}-${bowlerStats.runs} (${bowlerStats.overs}) · Ec ${bowlerStats.economy}`
                     : "0-0 (0.0)"}
                 </span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-semibold uppercase text-muted-token">
+                <span className="m02-muted-ink text-[10px] font-semibold uppercase">
                   This Over:
                 </span>
                 {scorecard.currentOverBalls.length === 0 ? (
-                  <span className="text-[11px] text-muted-token">Ready</span>
+                  <span className="m02-muted-ink text-[11px]">Ready</span>
                 ) : (
                   scorecard.currentOverBalls.map((b) => (
                     <span
                       key={b.seq}
-                      className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md border px-1.5 text-[11px] font-semibold tabular-nums ${badgeTone(b.label, b.isWicket, b.isBoundary)}`}
+                      className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full border px-1.5 text-[11px] font-semibold tabular-nums ${badgeTone(b.label, b.isWicket, b.isBoundary)}`}
                     >
                       {b.label}
                     </span>
@@ -511,20 +515,20 @@ export function ScoreboardHero({
         </div>
 
         {/* Win Probability Split Bar + Live Crowd Pulse Reactions */}
-        <div className="mt-4 flex flex-col gap-3 border-t border-slate-800/70 pt-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-4 flex flex-col gap-3 border-t border-white/12 pt-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex-1 space-y-1.5">
             <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
-              <span className="text-emerald-400">
+              <span className="m02-mint-ink">
                 {scorecard.teamAShort} {winProb.teamAProb}%
               </span>
-              <span className="text-[10px] uppercase tracking-wider text-muted-token">
+              <span className="m02-muted-ink text-[10px] uppercase tracking-wider">
                 {monteCarlo ? `Monte Carlo (${monteCarlo.trials.toLocaleString()})` : "Win Prob"} ·{" "}
                 {winProb.favoredTeam} ahead
                 {monteCarlo && !scorecard.isMatchCompleted
                   ? ` · Proj ${monteCarlo.projectedFinal.p50} (${monteCarlo.projectedFinal.p10}-${monteCarlo.projectedFinal.p90})`
                   : ""}
               </span>
-              <span className="text-amber-400">
+              <span className="m02-amber-ink">
                 {scorecard.teamBShort} {winProb.teamBProb}%
               </span>
             </div>
@@ -534,21 +538,21 @@ export function ScoreboardHero({
               aria-valuenow={winProb.teamAProb}
               aria-valuemin={0}
               aria-valuemax={100}
-              className="flex h-2 w-full overflow-hidden rounded-full bg-slate-800/70"
+              className="flex h-2 w-full overflow-hidden rounded-full bg-white/15"
             >
               <motion.div
-                className="h-full bg-gradient-to-r from-emerald-500 to-teal-400"
+                className="h-full bg-gradient-to-r from-emerald-400 to-teal-300"
                 initial={false}
                 animate={{ width: `${winProb.teamAProb}%` }}
                 transition={{ duration: 0.45, ease: "easeOut" }}
               />
-              <div className="h-full flex-1 bg-gradient-to-r from-amber-500 to-orange-500" />
+              <div className="h-full flex-1 bg-gradient-to-r from-amber-400 to-orange-500" />
             </div>
           </div>
 
           {onSendReaction && (
             <div className="flex items-center gap-1.5">
-              <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-muted-token">
+              <span className="m02-muted-ink mr-1 text-[10px] font-bold uppercase tracking-wider">
                 Crowd Pulse
               </span>
               {CROWD_REACTIONS.map((emoji) => (
@@ -557,7 +561,7 @@ export function ScoreboardHero({
                   type="button"
                   onClick={() => onSendReaction(emoji)}
                   aria-label={`Send live ${emoji} crowd reaction`}
-                  className="surface-elevated inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm transition hover:scale-105 hover:border-emerald-500/40 active:scale-95"
+                  className="m02-pill-btn inline-flex h-8 w-8 items-center justify-center rounded-xl text-sm transition hover:scale-105 active:scale-95"
                 >
                   {emoji}
                 </button>
