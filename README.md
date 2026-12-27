@@ -113,13 +113,18 @@ If you are new to real-time web systems, here is how **Krikbuzz Live** works fro
   - `POST /api/matches/:id/ask` constructs a `VerifiedMatchFactSheet` strictly from stored deliveries, refuses unrecorded telemetry (ball speeds, weather, DRS, career stats) upfront, and audits numeric tokens in LLM responses before returning.
 - **M7 · Mobile-First Responsive PWA UX**: Stadium dark/light modes, loading skeletons, empty/error states with retry, `aria-live` score announcements, keyboard-accessible tabs and modals.
 
-### Good-to-Have, Bonus & Advanced Systems Features
-- **G1 · Sharded Edge Relay (`RelayHub` DOs) + Multi-Instance Redis Pub/Sub (`hub-redis/`)**: Horizontal fan-out across 4 `RelayHub` Durable Object shards (`relay-0..relay-3`) per match (`src/worker/relay-hub.ts`) plus reference 2-instance Node.js + `ws` + `ioredis` Pub/Sub server + `docker-compose.yml`.
-- **G2 · AI Innings Summary (3 Highlights)**: Automatically generated and broadcast when an innings finishes.
-- **Cryptographic SHA-256 Delivery Hash Chain**: Server & client (`crypto.subtle`) verify unbroken `prevHash | seq | cycle | runs | wicket | score` integrity across replayed and live frames.
-- **1,500-Trial Stochastic Monte Carlo Engine**: Real-time win probability, **P10–P90 Confidence Cone** on the Worm Chart, and **Prediction Expected Value (`EV`)** optimizer (`src/shared/cricket.ts`).
-- **Two-Stage Verifiable AI `/ask` + Interactive Edge Benchmark**: Claim citation chips, numeric audit trace (`latencyMs`, `auditedNumbers`, `hallucinationBlocked`), one-click **"Test Replay"** drop simulator, **Shot-Zone Wagon Wheel**, floating crowd reactions, and live in-browser **16-Socket P50/P95/P99 Benchmark** inside `SystemInspectorModal`.
-- **Bonus · Offline Scorecard PWA, Background Wicket Web Push & Mobile/Desktop Voice "Ask the Match"**: Service worker (`public/sw.js`) + `localStorage` offline snapshot cache, RFC 8291 `aes128gcm` + VAPID `ES256` Web Push (`src/worker/webpush.ts`) for closed-tab wicket notifications, and hybrid Voice Q&A combining Web Speech API with mobile `MediaRecorder` / WAV capture + Gemini/Whisper Speech-to-Text (`POST /api/matches/:id/transcribe`) and iOS-unlocked TTS readout.
+### Bonus & Advanced Systems Features
+- **G1 · Scaled Live Updates (`RelayHub` Shards + Redis Pub/Sub)**: Splits live WebSocket connections across 4 `RelayHub` Durable Object shards (`relay-0..relay-3`) per match (`src/worker/relay-hub.ts`) so one server does not get overloaded. Also includes a 2-instance Node.js + `ws` + `ioredis` Pub/Sub setup in `hub-redis/` with `docker-compose.yml` for traditional server scaling.
+- **G2 · AI Innings Summary (3 Highlights)**: Automatically writes and sends 3 key match highlights to all fans right when an innings ends.
+- **Bonus · One-Tap Live Score Share Card (6 Templates)**: Creates a downloadable PNG match card (`src/react-app/components/ShareCardModal.tsx` and `src/react-app/lib/shareCard.ts`) showing the live score, overs, target, top scorer, your leaderboard rank, and the live link. Includes 6 selectable styles (with `Stadium Pass` as default) and one-tap Web Share on mobile and desktop.
+- **Bonus · Offline Scorecard PWA**: Installs as an app on your phone or desktop and saves the latest scoreboard in `localStorage` via `public/sw.js`, so you can still view the scorecard even if your internet drops.
+- **Bonus · Background Wicket Push Notifications**: Sends real push alerts for wickets even when the browser tab is closed, using RFC 8291 (`aes128gcm`) encryption and VAPID `ES256` keys (`src/worker/webpush.ts`).
+- **Bonus · Voice "Ask the Match" (Mobile & Desktop)**: Lets you ask questions by speaking instead of typing. Uses the browser Web Speech API where available, or records WAV audio on mobile (`MediaRecorder`) and converts it to text via `POST /api/matches/:id/transcribe` (Gemini/Whisper), plus reads answers aloud with iOS-compatible TTS.
+- **Live Win Probability & Match Charts**: Runs 1,500 quick match simulations (`src/shared/cricket.ts`) after every ball to show live win chances, a `P10–P90` projected score range on the Worm Chart, a Shot-Zone Wagon Wheel, floating crowd reactions, and Expected Value (`EV`) hints for over predictions.
+- **Verified AI & Network Test Tools**:
+  - **SHA-256 Ball Chain**: Both server and browser (`crypto.subtle`) link each ball to the previous one (`prevHash | seq | cycle | runs | wicket | score`) to prove no deliveries were missed or altered.
+  - **AI Number Checker**: Every `/ask` reply tracks response time (`latencyMs`), `auditedNumbers`, and `hallucinationBlocked` status with source chips so you can verify the AI did not invent any stats.
+  - **Built-in Stress & Replay Tests**: Includes a one-click **"Test Replay"** button to simulate a network drop and a live **16-Socket Benchmark** (`P50`/`P95`/`P99` latency) inside `SystemInspectorModal`.
 
 ---
 
