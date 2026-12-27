@@ -77,13 +77,14 @@ krikbuzz-live/
 
 ## 2. High-Level System Diagram
 
-- **Interactive Figma / FigJam Board**: [Krikbuzz Live — Architecture & System Diagrams](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww)
-- **Downloaded Exports**:
-  - [FigJam Combined Board PNG (`docs/diagrams/figma-board.png`)](docs/diagrams/figma-board.png)
-  - [System Architecture Diagram (`docs/diagrams/system-architecture.svg`)](docs/diagrams/system-architecture.svg)
-- [Class & Module Diagram (`docs/diagrams/class-diagram.svg`)](docs/diagrams/class-diagram.svg)
-- [WebSocket Replay Sequence (`docs/diagrams/ws-replay-sequence.svg`)](docs/diagrams/ws-replay-sequence.svg)
-- [ER Data Model Diagram (`docs/diagrams/erd-data-model.svg`)](docs/diagrams/erd-data-model.svg)
+- **Interactive Figma / FigJam Boards**:
+  - [System Architecture & Sequence Board](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww) ([Architecture Node](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww?node-id=1-2) · [Sequence Node](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww?node-id=2-55))
+  - [Database ER Diagram Board](https://www.figma.com/board/HdfiVJgmwgqF0ljsg02BGW)
+- **Downloaded Separate High-Res Exports**:
+  - [System Architecture PNG (`docs/diagrams/figma-architecture.png`)](docs/diagrams/figma-architecture.png) · [SVG](docs/diagrams/system-architecture.svg)
+  - [WebSocket Replay Sequence PNG (`docs/diagrams/figma-sequence.png`)](docs/diagrams/figma-sequence.png) · [SVG](docs/diagrams/ws-replay-sequence.svg)
+  - [Database ER Diagram PNG (`docs/diagrams/figma-erd.png`)](docs/diagrams/figma-erd.png) · [SVG](docs/diagrams/erd-data-model.svg)
+  - [Class & Module Diagram SVG (`docs/diagrams/class-diagram.svg`)](docs/diagrams/class-diagram.svg)
 
 ```text
 Mobile / Web Client (React 19 + Tailwind v4 + Motion + WebCrypto Verifier + PWA)

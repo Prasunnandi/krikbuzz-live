@@ -56,33 +56,31 @@ If you are new to real-time web systems, here is how **Krikbuzz Live** works fro
 
 ## Architecture & Design Diagrams
 
-- **Interactive Figma / FigJam Board**: [Open Krikbuzz Live — Architecture & System Diagrams in FigJam](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww) (contains System Architecture, WebSocket Replay Sequence, and Database ER diagrams).
-- **Downloaded Vector & PNG Exports**: All diagrams below are saved in [`docs/diagrams/`](docs/diagrams/) so you can view or download them directly from the repository.
+- **Interactive Figma / FigJam Boards**:
+  - [System Architecture & WebSocket Replay Board](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww) ([Architecture Node](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww?node-id=1-2) · [Sequence Node](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww?node-id=2-55))
+  - [Database ER Diagram Board](https://www.figma.com/board/HdfiVJgmwgqF0ljsg02BGW)
+- **Downloaded High-Res PNG & Vector SVG Exports**: All diagrams are saved separately in [`docs/diagrams/`](docs/diagrams/) so every diagram is full-size and readable.
 
-| Diagram | Preview / Download | What It Shows |
-| --- | --- | --- |
-| **Figma / FigJam Combined Board** | [Download `figma-board.png`](docs/diagrams/figma-board.png) | Exported PNG of the System Architecture, Sequence, and ER diagrams from FigJam |
-| **System Architecture** | [Download `system-architecture.svg`](docs/diagrams/system-architecture.svg) | Client PWA, Hono Edge Router, `MatchHub` + `RelayHub` Durable Objects, D1, and Grounded AI |
-| **Class & Module Diagram** | [Download `class-diagram.svg`](docs/diagrams/class-diagram.svg) | Backend Durable Object classes, shared TypeScript engines, `useMatchSocket`, and Mobile/Desktop UI modules |
-| **WebSocket Replay Sequence** | [Download `ws-replay-sequence.svg`](docs/diagrams/ws-replay-sequence.svg) | How `?since=seq` recovers missed balls synchronously before live fan-out |
-| **ER Data Model** | [Download `erd-data-model.svg`](docs/diagrams/erd-data-model.svg) | Cloudflare D1 global tables + MatchHub per-match SQLite tables |
+| Diagram | High-Res Figma PNG | Vector SVG | What It Shows |
+| --- | --- | --- | --- |
+| **System Architecture** | [Download `figma-architecture.png`](docs/diagrams/figma-architecture.png) | [Download `system-architecture.svg`](docs/diagrams/system-architecture.svg) | Client PWA, Hono Edge Router, `MatchHub` + `RelayHub` Durable Objects, D1, and Grounded AI |
+| **Class & Module Diagram** | — | [Download `class-diagram.svg`](docs/diagrams/class-diagram.svg) | Backend Durable Object classes, shared TypeScript engines, `useMatchSocket`, and Mobile/Desktop UI modules |
+| **WebSocket Replay Sequence** | [Download `figma-sequence.png`](docs/diagrams/figma-sequence.png) | [Download `ws-replay-sequence.svg`](docs/diagrams/ws-replay-sequence.svg) | How `?since=seq` recovers missed balls synchronously before live fan-out |
+| **ER Data Model** | [Download `figma-erd.png`](docs/diagrams/figma-erd.png) | [Download `erd-data-model.svg`](docs/diagrams/erd-data-model.svg) | Cloudflare D1 global tables + MatchHub per-match SQLite tables |
 
-### FigJam Board Export (System Architecture + Sequence + ER Diagram)
-![Krikbuzz Live FigJam Diagrams](docs/diagrams/figma-board.png)
+### 1. System Architecture (FigJam Export + Vector)
+![Krikbuzz Live System Architecture](docs/diagrams/figma-architecture.png)
 
-### System Architecture Diagram
-![System Architecture Diagram](docs/diagrams/system-architecture.svg)
-
-### Class & Module Diagram
+### 2. Class & Module Diagram
 ![Class and Module Diagram](docs/diagrams/class-diagram.svg)
 
-### WebSocket Lossless Replay Sequence
-![WebSocket Replay Sequence Diagram](docs/diagrams/ws-replay-sequence.svg)
+### 3. WebSocket Lossless Replay Sequence (FigJam Export)
+![WebSocket Replay Sequence Diagram](docs/diagrams/figma-sequence.png)
 
-### Entity-Relationship (ER) Data Model
-![ER Data Model Diagram](docs/diagrams/erd-data-model.svg)
+### 4. Entity-Relationship (ER) Data Model (FigJam Export)
+![Database ER Data Model Diagram](docs/diagrams/figma-erd.png)
 
-> For the full 11-section engineering specification, file-by-file directory map, security model, and 100,000-fan scaling plan, read [`ARCHITECTURE.md`](ARCHITECTURE.md).
+> Vector SVG versions (`system-architecture.svg`, `ws-replay-sequence.svg`, `erd-data-model.svg`) are also available in [`docs/diagrams/`](docs/diagrams/). For the full 11-section engineering specification, file-by-file directory map, security model, and 100,000-fan scaling plan, read [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 
