@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Award, CheckCircle2, Lock, Target, Trophy } from "lucide-react";
 import { isOverLockedForPrediction, VALID_BUCKETS } from "../../shared/cricket.ts";
 import type {
@@ -22,7 +22,7 @@ interface PredictionsPanelProps {
   monteCarlo?: MonteCarloForecast | null;
 }
 
-export function PredictionsPanel({
+export const PredictionsPanel = memo(function PredictionsPanel({
   matchId,
   scorecard,
   leaderboard,
@@ -368,4 +368,4 @@ export function PredictionsPanel({
       </div>
     </div>
   );
-}
+});

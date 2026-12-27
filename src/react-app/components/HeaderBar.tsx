@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import type { MatchInfo, PublicUser } from "../../shared/types.ts";
 import type { ConnectionState } from "../hooks/useMatchSocket.ts";
-import type { MobileLayoutId } from "../lib/mobileLayout.ts";
 import type { ThemeId } from "../lib/themes.ts";
 import { BrandLogo } from "./BrandLogo.tsx";
 import { ThemePicker } from "./ThemePicker.tsx";
@@ -36,8 +35,6 @@ interface HeaderBarProps {
   onToggleWicketAlerts: () => void;
   theme: ThemeId;
   onSelectTheme: (theme: ThemeId) => void;
-  mobileLayout?: MobileLayoutId;
-  onSelectMobileLayout?: (layout: MobileLayoutId) => void;
   onInstallApp?: () => void;
   isAppInstalled?: boolean;
   user: PublicUser | null;
@@ -63,8 +60,6 @@ export function HeaderBar({
   onToggleWicketAlerts,
   theme,
   onSelectTheme,
-  mobileLayout,
-  onSelectMobileLayout,
   onInstallApp,
   isAppInstalled = false,
   user,
@@ -95,7 +90,7 @@ export function HeaderBar({
   }[connectionState];
 
   return (
-    <header className="header-glass sticky top-0 z-40 border-b backdrop-blur-md">
+    <header className="header-glass sticky top-0 z-40 border-b md:backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-col gap-1.5 px-3 py-2 sm:px-5 lg:max-w-[1440px] lg:flex-row lg:items-center lg:justify-between lg:py-2.5">
         {/* Row 1 on Mobile / Left on Desktop: Brand + Match Selector + Mobile Sign-in */}
         <div className="flex w-full min-w-0 items-center justify-between gap-2 lg:w-auto lg:justify-start">
@@ -250,12 +245,7 @@ export function HeaderBar({
               {wicketAlertsEnabled ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
             </button>
 
-            <ThemePicker
-              theme={theme}
-              onSelectTheme={onSelectTheme}
-              mobileLayout={mobileLayout}
-              onSelectMobileLayout={onSelectMobileLayout}
-            />
+            <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
 
             {onInstallApp && (
               <button

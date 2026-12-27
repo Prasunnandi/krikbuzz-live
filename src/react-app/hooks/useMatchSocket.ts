@@ -104,6 +104,15 @@ export function useMatchSocket({ matchId, onBall, onWicket, onOverSettled }: Use
   const onOverSettledRef = useRef(onOverSettled);
 
   const syncCompletedRef = useRef(false);
+  const cacheSaveTimerRef = useRef<number | null>(null);
+  const ledgerProgressRef = useRef({
+    matchId: "",
+    cycle: -1,
+    checkedSeq: 0,
+    verifiedLinks: 0,
+    valid: true,
+    latestHash: null as string | null,
+  });
   const slaSamplesRef = useRef<number[]>([]);
   const rttMsRef = useRef<number | null>(null);
   const clockOffsetMsRef = useRef(0);
@@ -134,16 +143,27 @@ export function useMatchSocket({ matchId, onBall, onWicket, onOverSettled }: Use
 
   const persistCurrentCache = useCallback(
     (nextScorecard: MatchScorecard, nextBalls: BallEvent[]) => {
-      if (!matchRef.current) return;
-      saveOfflineSnapshot(matchId, {
-        match: matchRef.current,
-        scorecard: nextScorecard,
-        recentBalls: nextBalls.slice(-300),
-        inningsSummaries: summariesRef.current,
-        leaderboard: leaderboardRef.current,
-        chat: chatRef.current,
-        connectedClients: 0,
-      });
+      if (!matchRef.current || typeof window === "undefined") return;
+      if (cacheSaveTimerRef.current !== null) {
+        window.clearTimeout(cacheSaveTimerRef.current);
+      }
+      const snapshotMatch = matchRef.current;
+      const slicedBalls = nextBalls.slice(-120);
+      const cachedSummaries = summariesRef.current;
+      const cachedLeaderboard = leaderboardRef.current;
+      const cachedChat = chatRef.current;
+      cacheSaveTimerRef.current = window.setTimeout(() => {
+        cacheSaveTimerRef.current = null;
+        saveOfflineSnapshot(matchId, {
+          match: snapshotMatch,
+          scorecard: nextScorecard,
+          recentBalls: slicedBalls,
+          inningsSummaries: cachedSummaries,
+          leaderboard: cachedLeaderboard,
+          chat: cachedChat,
+          connectedClients: 0,
+        });
+      }, 300);
     },
     [matchId]
   );
@@ -358,13 +378,19 @@ export function useMatchSocket({ matchId, onBall, onWicket, onOverSettled }: Use
             onWicketRef.current(msg);
           }
         } else if (msg.type === "commentary") {
-          const updated = ballsRef.current.map((b) =>
-            b.seq === msg.seq
-              ? { ...b, commentary: msg.commentary, aiCommentary: msg.aiCommentary }
-              : b
-          );
-          ballsRef.current = updated;
-          setBalls(updated);
+          let changed = false;
+          const updated = ballsRef.current.map((b) => {
+            if (b.seq !== msg.seq) return b;
+            if (b.commentary === msg.commentary && b.aiCommentary === msg.aiCommentary) {
+              return b;
+            }
+            changed = true;
+            return { ...b, commentary: msg.commentary, aiCommentary: msg.aiCommentary };
+          });
+          if (changed) {
+            ballsRef.current = updated;
+            setBalls(updated);
+          }
         } else if (msg.type === "chat") {
           setChat((prev) => {
             const next = prev.some((m) => m.id === msg.message.id)
@@ -549,20 +575,52 @@ export function useMatchSocket({ matchId, onBall, onWicket, onOverSettled }: Use
   }, []);
 
   useEffect(() => {
+    return () => {
+      if (cacheSaveTimerRef.current !== null) {
+        window.clearTimeout(cacheSaveTimerRef.current);
+        cacheSaveTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (balls.length === 0 || typeof globalThis.crypto?.subtle === "undefined") {
+      ledgerProgressRef.current = {
+        matchId,
+        cycle: -1,
+        checkedSeq: 0,
+        verifiedLinks: 0,
+        valid: true,
+        latestHash: null,
+      };
       setLedgerStatus({ valid: true, verifiedLinks: 0, latestHash: null, checkedUpToSeq: 0 });
       return;
     }
+
+    const cycle = balls[balls.length - 1]?.matchCycle ?? 0;
+    const progress = ledgerProgressRef.current;
+    const highestSeq = balls[balls.length - 1]?.seq ?? 0;
+    if (progress.matchId === matchId && progress.cycle === cycle && highestSeq <= progress.checkedSeq) {
+      return;
+    }
+
     let cancelled = false;
-    const verify = async () => {
+    const verifyIncremental = async () => {
       const sorted = [...balls].sort((a, b) => a.seq - b.seq);
-      let valid = true;
-      let verifiedLinks = 0;
-      let latestHash: string | null = null;
-      let checkedUpToSeq = 0;
+      const resetRequired =
+        progress.matchId !== matchId ||
+        progress.cycle !== cycle ||
+        (sorted[0]?.seq ?? 0) > progress.checkedSeq + 1;
+
+      let valid = resetRequired ? true : progress.valid;
+      let verifiedLinks = resetRequired ? 0 : progress.verifiedLinks;
+      let latestHash = resetRequired ? null : progress.latestHash;
+      let checkedSeq = resetRequired ? 0 : progress.checkedSeq;
 
       for (let i = 0; i < sorted.length; i++) {
+        if (!valid) break;
         const curr = sorted[i];
+        if (curr.seq <= checkedSeq) continue;
         if (!curr.ballHash || !curr.prevHash) continue;
         const expected = await computeBallSha256(curr, curr.prevHash);
         if (expected !== curr.ballHash) {
@@ -576,18 +634,32 @@ export function useMatchSocket({ matchId, onBall, onWicket, onOverSettled }: Use
         }
         verifiedLinks += 1;
         latestHash = curr.ballHash;
-        checkedUpToSeq = curr.seq;
+        checkedSeq = curr.seq;
       }
 
+      ledgerProgressRef.current = {
+        matchId,
+        cycle,
+        checkedSeq,
+        verifiedLinks,
+        valid,
+        latestHash,
+      };
+
       if (!cancelled) {
-        setLedgerStatus({ valid, verifiedLinks, latestHash, checkedUpToSeq });
+        setLedgerStatus({
+          valid,
+          verifiedLinks,
+          latestHash,
+          checkedUpToSeq: checkedSeq,
+        });
       }
     };
-    void verify();
+    void verifyIncremental();
     return () => {
       cancelled = true;
     };
-  }, [balls]);
+  }, [balls, matchId]);
 
   return {
     loading,

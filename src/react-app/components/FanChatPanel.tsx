@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { AlertTriangle, ArrowDown, MessageSquare, Send, Shield } from "lucide-react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AlertTriangle, ArrowDown, Bot, MessageSquare, Mic, Send, Shield, ShieldCheck } from "lucide-react";
 import type { ChatMessage, PublicUser } from "../../shared/types.ts";
 import { ApiError, api } from "../lib/api.ts";
 
@@ -10,7 +10,11 @@ interface FanChatPanelProps {
   token: string | null;
   onOpenAuth: () => void;
   fillHeight?: boolean;
+  variant?: "default" | "linkedin-mobile";
+  onOpenAskAi?: () => void;
 }
+
+const DEFAULT_CHAT_WINDOW = 50;
 
 const FAN_PALETTES = [
   { avatar: "bg-emerald-500/20 text-emerald-300 border-emerald-500/35", handle: "text-emerald-400" },
@@ -39,17 +43,20 @@ function getInitials(name: string): string {
   return clean.slice(0, 2).toUpperCase();
 }
 
-export function FanChatPanel({
+export const FanChatPanel = memo(function FanChatPanel({
   matchId,
   messages,
   user,
   token,
   onOpenAuth,
   fillHeight = false,
+  variant = "default",
+  onOpenAskAi,
 }: FanChatPanelProps) {
   const inputId = useId();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [showAllMessages, setShowAllMessages] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recentTimestamps, setRecentTimestamps] = useState<number[]>([]);
   const [pinnedToBottom, setPinnedToBottom] = useState(true);
@@ -57,6 +64,11 @@ export function FanChatPanel({
   const listContainerRef = useRef<HTMLDivElement | null>(null);
   const pinnedRef = useRef(true);
   const prevCountRef = useRef(messages.length);
+  const isLinkedInMobile = variant === "linkedin-mobile";
+  const visibleMessages = useMemo(
+    () => (showAllMessages ? messages : messages.slice(-DEFAULT_CHAT_WINDOW)),
+    [messages, showAllMessages]
+  );
 
   const scrollToBottomInternal = () => {
     const el = listContainerRef.current;
@@ -135,6 +147,187 @@ export function FanChatPanel({
     }
   };
 
+  const rateLimitChip = user ? `${Math.max(0, 5 - recentTimestamps.length)}/5 · 10s` : "AI Mod";
+
+  const scrollPillButton = !pinnedToBottom && (
+    <button
+      type="button"
+      onClick={scrollToBottomInternal}
+      className="absolute bottom-14 right-4 z-10 inline-flex items-center gap-1 rounded-full bg-emerald-500 px-3 py-1 text-[11px] font-bold text-slate-950 shadow-lg transition hover:bg-emerald-400"
+    >
+      <ArrowDown className="h-3 w-3" />
+      <span>{unseenCount > 0 ? `${unseenCount} new` : "Latest"}</span>
+    </button>
+  );
+
+  const chatComposer = user ? (
+    <form
+      onSubmit={handleSubmit}
+      className={
+        isLinkedInMobile
+          ? "flex w-full min-w-0 shrink-0 items-center gap-2 border-t border-slate-500/15 px-3 py-2"
+          : "flex w-full min-w-0 shrink-0 items-center gap-2 pt-1"
+      }
+    >
+      <label htmlFor={inputId} className="sr-only">
+        Send a chat message
+      </label>
+      <input
+        id={inputId}
+        type="text"
+        maxLength={500}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={isLinkedInMobile ? "Write a message..." : "Drop a cheer, meme, or hot take..."}
+        className={
+          isLinkedInMobile
+            ? "surface-elevated h-10 min-w-0 flex-1 rounded-full px-4 text-[14px] placeholder:text-slate-500"
+            : "surface-card h-10 min-w-0 flex-1 rounded-full px-3.5 text-base placeholder:text-slate-500 sm:h-9 sm:text-xs"
+        }
+      />
+      <button
+        type="submit"
+        disabled={sending || !text.trim()}
+        aria-label="Send message"
+        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50 sm:h-9"
+      >
+        <Send className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+        <span className={isLinkedInMobile ? "sr-only" : "hidden sm:inline"}>Send</span>
+      </button>
+    </form>
+  ) : (
+    <div className={isLinkedInMobile ? "border-t border-slate-500/15 px-3 py-2" : ""}>
+      <button
+        type="button"
+        onClick={onOpenAuth}
+        className="w-full shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/10 py-2 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20"
+      >
+        Sign in to join Live Fan Chat
+      </button>
+    </div>
+  );
+
+  if (isLinkedInMobile) {
+    return (
+      <div className="surface-card relative flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[22px]">
+        {/* Slim Single LinkedIn Mobile Lounge Header + Inline Ask AI Trigger */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-500/15 px-3.5 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+            <div className="min-w-0">
+              <div className="truncate text-[13px] font-bold leading-tight">Stadium Lounge</div>
+              <div className="truncate text-[10px] font-medium tabular-nums text-muted-token">
+                {messages.length} msgs · {rateLimitChip}
+              </div>
+            </div>
+          </div>
+
+          {onOpenAskAi && (
+            <button
+              type="button"
+              onClick={onOpenAskAi}
+              aria-label="Open Ask Match AI and Voice"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-400 transition active:scale-95"
+            >
+              <Bot className="h-3.5 w-3.5" />
+              <span>Ask AI</span>
+              <Mic className="h-3 w-3 opacity-85" />
+            </button>
+          )}
+        </div>
+
+        {/* Edge-to-Edge LinkedIn Mobile Stream */}
+        <div
+          ref={listContainerRef}
+          onScroll={handleListScroll}
+          className="thin-scrollbar relative flex-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-3.5 py-2.5"
+        >
+          {messages.length > DEFAULT_CHAT_WINDOW && !showAllMessages && (
+            <button
+              type="button"
+              onClick={() => setShowAllMessages(true)}
+              className="surface-elevated w-full rounded-full py-1 text-[11px] font-semibold text-emerald-400"
+            >
+              Load {messages.length - DEFAULT_CHAT_WINDOW} earlier messages
+            </button>
+          )}
+
+          <div className="flex items-center gap-2.5 py-0.5">
+            <span className="h-px flex-1 bg-slate-500/20" />
+            <span className="font-mono text-[9.5px] font-bold uppercase tracking-widest text-muted-token">
+              Live Lounge
+            </span>
+            <span className="h-px flex-1 bg-slate-500/20" />
+          </div>
+
+          {visibleMessages.length === 0 ? (
+            <div className="flex h-44 flex-col items-center justify-center gap-1.5 text-center text-xs text-muted-token">
+              <MessageSquare className="h-5 w-5 text-emerald-400/70" />
+              <span>Stadium lounge tuning in… say hello!</span>
+            </div>
+          ) : (
+            visibleMessages.map((m) => {
+              const isOwn = Boolean(user?.id && m.userId === user.id);
+              const palette = pickFanPalette(m.name || m.userId);
+              const timeLabel = new Date(m.createdAt).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              });
+
+              return (
+                <div key={m.id} className="flex items-start gap-2.5">
+                  <div
+                    aria-hidden="true"
+                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold tracking-tight ${palette.avatar}`}
+                  >
+                    {getInitials(isOwn ? user?.name || m.name : m.name)}
+                  </div>
+                  <div
+                    className={`min-w-0 flex-1 ${
+                      isOwn ? "border-l-2 border-emerald-500/50 pl-2.5" : ""
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="font-bold text-slate-100">
+                        {isOwn ? `${user?.name || m.name} (You)` : m.name}
+                      </span>
+                      {m.role === "admin" && (
+                        <ShieldCheck
+                          aria-label="Verified moderator"
+                          className="h-3.5 w-3.5 text-emerald-400"
+                        />
+                      )}
+                      <span className="text-[11px] tabular-nums text-muted-token">
+                        · {timeLabel}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 break-words text-[13px] leading-[1.45] text-slate-200">
+                      {m.text}
+                    </p>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {scrollPillButton}
+
+        {error && (
+          <div
+            role="alert"
+            className="mx-3 mb-2 flex shrink-0 items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-300"
+          >
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {chatComposer}
+      </div>
+    );
+  }
+
   return (
     <div
       className={
@@ -166,13 +359,23 @@ export function FanChatPanel({
         onScroll={handleListScroll}
         className="thin-scrollbar relative my-2 flex-1 min-h-0 space-y-2 overflow-y-auto overscroll-contain pr-1.5"
       >
-        {messages.length === 0 ? (
+        {messages.length > DEFAULT_CHAT_WINDOW && !showAllMessages && (
+          <button
+            type="button"
+            onClick={() => setShowAllMessages(true)}
+            className="surface-card w-full rounded-lg py-1 text-[10.5px] font-semibold text-emerald-400"
+          >
+            Load {messages.length - DEFAULT_CHAT_WINDOW} earlier messages
+          </button>
+        )}
+
+        {visibleMessages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-1.5 text-center text-xs text-muted-token">
             <MessageSquare className="h-5 w-5 text-emerald-400/70" />
             <span>Stadium chat tuning in… drop the first cheer!</span>
           </div>
         ) : (
-          messages.map((m) => {
+          visibleMessages.map((m) => {
             const isOwn = Boolean(user?.id && m.userId === user.id);
             const palette = pickFanPalette(m.name || m.userId);
             const timeLabel = new Date(m.createdAt).toLocaleTimeString([], {
@@ -225,16 +428,7 @@ export function FanChatPanel({
         )}
       </div>
 
-      {!pinnedToBottom && (
-        <button
-          type="button"
-          onClick={scrollToBottomInternal}
-          className="absolute bottom-14 right-4 z-10 inline-flex items-center gap-1 rounded-full bg-emerald-500 px-3 py-1 text-[11px] font-bold text-slate-950 shadow-lg backdrop-blur-md transition hover:bg-emerald-400"
-        >
-          <ArrowDown className="h-3 w-3" />
-          <span>{unseenCount > 0 ? `${unseenCount} new` : "Latest"}</span>
-        </button>
-      )}
+      {scrollPillButton}
 
       {error && (
         <div
@@ -246,39 +440,7 @@ export function FanChatPanel({
         </div>
       )}
 
-      {user ? (
-        <form onSubmit={handleSubmit} className="flex w-full min-w-0 shrink-0 items-center gap-2 pt-1">
-          <label htmlFor={inputId} className="sr-only">
-            Send a chat message
-          </label>
-          <input
-            id={inputId}
-            type="text"
-            maxLength={500}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Drop a cheer, meme, or hot take..."
-            className="surface-card h-10 min-w-0 flex-1 rounded-full px-3.5 text-base placeholder:text-slate-500 sm:h-9 sm:text-xs"
-          />
-          <button
-            type="submit"
-            disabled={sending || !text.trim()}
-            aria-label="Send message"
-            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50 sm:h-9"
-          >
-            <Send className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Send</span>
-          </button>
-        </form>
-      ) : (
-        <button
-          type="button"
-          onClick={onOpenAuth}
-          className="w-full shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/10 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
-        >
-          Sign in to join Live Fan Chat
-        </button>
-      )}
+      {chatComposer}
     </div>
   );
-}
+});

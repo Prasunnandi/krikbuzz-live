@@ -85,31 +85,15 @@ export function LandingPage({
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative min-h-screen overflow-hidden">
-        {/* Ambient Animated Stadium Glow Backdrop */}
+        {/* Lightweight Static Stadium Glow Backdrop */}
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-          <motion.div
-            animate={{
-              scale: [1, 1.12, 1],
-              opacity: [0.32, 0.5, 0.32],
-              rotate: [0, 15, 0],
-            }}
-            transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute -left-32 -top-36 h-[460px] w-[460px] rounded-full bg-emerald-500/20 blur-[120px]"
-          />
-          <motion.div
-            animate={{
-              scale: [1.08, 0.96, 1.08],
-              opacity: [0.22, 0.38, 0.22],
-              rotate: [0, -18, 0],
-            }}
-            transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute -right-28 top-24 h-[420px] w-[420px] rounded-full bg-amber-400/15 blur-[130px]"
-          />
-          <div className="stadium-grid-overlay absolute inset-0 opacity-30" />
+          <div className="absolute -left-32 -top-36 h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.22)_0%,transparent_70%)]" />
+          <div className="hidden sm:block absolute -right-28 top-24 h-[380px] w-[380px] rounded-full bg-[radial-gradient(circle,rgba(245,158,11,0.16)_0%,transparent_70%)]" />
+          <div className="stadium-grid-overlay absolute inset-0 opacity-25" />
         </div>
 
         {/* Landing Navigation */}
-        <header className="header-glass sticky top-0 z-40 border-b backdrop-blur-md">
+        <header className="header-glass sticky top-0 z-40 border-b md:backdrop-blur-md">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
             <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <BrandLogo size={36} animated />

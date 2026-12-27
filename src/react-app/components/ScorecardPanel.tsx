@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { BallEvent, MatchScorecard, MonteCarloForecast } from "../../shared/types.ts";
 import { WagonWheelCard } from "./WagonWheelCard.tsx";
 
@@ -8,7 +8,11 @@ interface ScorecardPanelProps {
   monteCarlo?: MonteCarloForecast | null;
 }
 
-export function ScorecardPanel({ scorecard, balls = [], monteCarlo }: ScorecardPanelProps) {
+export const ScorecardPanel = memo(function ScorecardPanel({
+  scorecard,
+  balls = [],
+  monteCarlo,
+}: ScorecardPanelProps) {
   const [selectedInnings, setSelectedInnings] = useState<number>(scorecard.currentInnings);
   const activeInn =
     scorecard.innings.find((i) => i.innings === selectedInnings) ??
@@ -533,4 +537,4 @@ export function ScorecardPanel({ scorecard, balls = [], monteCarlo }: ScorecardP
       </div>
     </div>
   );
-}
+});

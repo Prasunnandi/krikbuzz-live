@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   ChevronDown,
@@ -14,18 +14,12 @@ import { AnimatePresence, motion } from "motion/react";
 import { formatBallBadge, runMonteCarloMatchSim } from "../shared/cricket.ts";
 import type { BallEvent, MatchInfo, PublicUser } from "../shared/types.ts";
 import { AdminControls } from "./components/AdminControls.tsx";
-import { AuthModal } from "./components/AuthModal.tsx";
 import { BallFeed } from "./components/BallFeed.tsx";
-import { DesktopMessagingDock } from "./components/DesktopMessagingDock.tsx";
 import { HeaderBar } from "./components/HeaderBar.tsx";
-import { InstallAppModal } from "./components/InstallAppModal.tsx";
-import { LandingPage } from "./components/LandingPage.tsx";
 import { MobileMatchShell } from "./components/MobileMatchShell.tsx";
 import { PredictionsPanel } from "./components/PredictionsPanel.tsx";
 import { ScorecardPanel } from "./components/ScorecardPanel.tsx";
 import { ScoreboardHero } from "./components/ScoreboardHero.tsx";
-import { ShareCardModal } from "./components/ShareCardModal.tsx";
-import { SystemInspectorModal } from "./components/SystemInspectorModal.tsx";
 import { useMatchSocket } from "./hooks/useMatchSocket.ts";
 import { usePwaInstall } from "./hooks/usePwaInstall.ts";
 import {
@@ -36,12 +30,30 @@ import {
   saveStoredAuth,
 } from "./lib/api.ts";
 import { playBallSfx, playSfxTogglePing, preloadCricketSfx } from "./lib/cricketSfx.ts";
-import {
-  loadSavedMobileLayout,
-  saveMobileLayout,
-  type MobileLayoutId,
-} from "./lib/mobileLayout.ts";
 import { applyDocumentTheme, getThemeOption, loadSavedTheme, type ThemeId } from "./lib/themes.ts";
+
+const LandingPage = lazy(() =>
+  import("./components/LandingPage.tsx").then((m) => ({ default: m.LandingPage }))
+);
+const AuthModal = lazy(() =>
+  import("./components/AuthModal.tsx").then((m) => ({ default: m.AuthModal }))
+);
+const DesktopMessagingDock = lazy(() =>
+  import("./components/DesktopMessagingDock.tsx").then((m) => ({
+    default: m.DesktopMessagingDock,
+  }))
+);
+const InstallAppModal = lazy(() =>
+  import("./components/InstallAppModal.tsx").then((m) => ({ default: m.InstallAppModal }))
+);
+const ShareCardModal = lazy(() =>
+  import("./components/ShareCardModal.tsx").then((m) => ({ default: m.ShareCardModal }))
+);
+const SystemInspectorModal = lazy(() =>
+  import("./components/SystemInspectorModal.tsx").then((m) => ({
+    default: m.SystemInspectorModal,
+  }))
+);
 
 type LeftDesktopTab = "scorecard" | "admin";
 
@@ -97,7 +109,6 @@ export function App() {
   const [wicketToast, setWicketToast] = useState<string | null>(null);
   const [predictionRefresh, setPredictionRefresh] = useState(0);
 
-  const [mobileLayout, setMobileLayout] = useState<MobileLayoutId>(() => loadSavedMobileLayout());
   const [mobilePage, setMobilePage] = useState<number>(0);
   const [mobileAskOpen, setMobileAskOpen] = useState<boolean>(false);
   const [leftTab, setLeftTab] = useState<LeftDesktopTab>("scorecard");
@@ -109,11 +120,6 @@ export function App() {
     typeof window !== "undefined" ? window.matchMedia("(min-width: 768px)").matches : true
   );
   const pwaInstall = usePwaInstall();
-
-  const handleSelectMobileLayout = useCallback((nextLayout: MobileLayoutId) => {
-    setMobileLayout(nextLayout);
-    saveMobileLayout(nextLayout);
-  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -244,20 +250,24 @@ export function App() {
   };
 
   const monteCarlo = useMemo(
-    () => (scorecard ? runMonteCarloMatchSim(scorecard, 1500) : null),
-    [scorecard]
+    () => (scorecard ? runMonteCarloMatchSim(scorecard, isDesktop ? 800 : 400) : null),
+    [scorecard, isDesktop]
   );
 
-  const syncedMatches = matches.map((m) =>
-    m.id === selectedMatchId && scorecard
-      ? {
-          ...m,
-          teamA: scorecard.teamA,
-          teamB: scorecard.teamB,
-          teamAShort: scorecard.teamAShort,
-          teamBShort: scorecard.teamBShort,
-        }
-      : m
+  const syncedMatches = useMemo(
+    () =>
+      matches.map((m) =>
+        m.id === selectedMatchId && scorecard
+          ? {
+              ...m,
+              teamA: scorecard.teamA,
+              teamB: scorecard.teamB,
+              teamAShort: scorecard.teamAShort,
+              teamBShort: scorecard.teamBShort,
+            }
+          : m
+      ),
+    [matches, selectedMatchId, scorecard]
   );
 
   const showWicketToast = useCallback((msg: string, durationMs = 4500) => {
@@ -405,17 +415,19 @@ export function App() {
     []
   );
 
-  const installModal = (
-    <InstallAppModal
-      open={pwaInstall.installModalOpen}
-      onClose={() => pwaInstall.setInstallModalOpen(false)}
-      isInstalled={pwaInstall.isInstalled}
-      isIos={pwaInstall.isIos}
-      canNativeInstall={pwaInstall.canNativeInstall}
-      statusNote={pwaInstall.installStatusNote}
-      onRetryNativePrompt={() => void pwaInstall.triggerInstall()}
-    />
-  );
+  const installModal = pwaInstall.installModalOpen ? (
+    <Suspense fallback={null}>
+      <InstallAppModal
+        open={pwaInstall.installModalOpen}
+        onClose={() => pwaInstall.setInstallModalOpen(false)}
+        isInstalled={pwaInstall.isInstalled}
+        isIos={pwaInstall.isIos}
+        canNativeInstall={pwaInstall.canNativeInstall}
+        statusNote={pwaInstall.installStatusNote}
+        onRetryNativePrompt={() => void pwaInstall.triggerInstall()}
+      />
+    </Suspense>
+  ) : null;
 
   if (view === "landing") {
     return (
@@ -426,20 +438,22 @@ export function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
+            transition={{ duration: 0.2 }}
           >
-            <LandingPage
-              matches={syncedMatches}
-              scorecard={scorecard}
-              balls={balls}
-              connectionState={connectionState}
-              lastSeq={lastSeq}
-              theme={theme}
-              onSelectTheme={setTheme}
-              onEnterMatch={handleEnterMatch}
-              onInstallApp={() => void pwaInstall.triggerInstall()}
-              isAppInstalled={pwaInstall.isInstalled}
-            />
+            <Suspense fallback={<div className="min-h-screen" />}>
+              <LandingPage
+                matches={syncedMatches}
+                scorecard={scorecard}
+                balls={balls}
+                connectionState={connectionState}
+                lastSeq={lastSeq}
+                theme={theme}
+                onSelectTheme={setTheme}
+                onEnterMatch={handleEnterMatch}
+                onInstallApp={() => void pwaInstall.triggerInstall()}
+                isAppInstalled={pwaInstall.isInstalled}
+              />
+            </Suspense>
           </motion.div>
         </AnimatePresence>
         {installModal}
@@ -454,7 +468,7 @@ export function App() {
       key="match-centre"
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28 }}
+      transition={{ duration: 0.22 }}
       className={
         isMobileMatchLock
           ? "flex h-[100dvh] flex-col overflow-hidden"
@@ -479,8 +493,6 @@ export function App() {
         onToggleWicketAlerts={() => void handleToggleWicketAlerts()}
         theme={theme}
         onSelectTheme={setTheme}
-        mobileLayout={mobileLayout}
-        onSelectMobileLayout={handleSelectMobileLayout}
         onInstallApp={() => void pwaInstall.triggerInstall()}
         isAppInstalled={pwaInstall.isInstalled}
         user={user}
@@ -774,8 +786,6 @@ export function App() {
                 onOpenAuth={() => setAuthModalOpen(true)}
                 onAfterSimulate={() => void refreshSnapshot()}
                 predictionRefresh={predictionRefresh}
-                mobileLayout={mobileLayout}
-                onSelectMobileLayout={handleSelectMobileLayout}
                 mobilePage={mobilePage}
                 onChangeMobilePage={setMobilePage}
                 askDrawerOpen={mobileAskOpen}
@@ -786,50 +796,62 @@ export function App() {
         ) : null}
       </main>
 
-      {/* LinkedIn-Style Bottom-Right Messaging & Ask AI Dock (Desktop lg+ only) */}
-      {scorecard && (
-        <DesktopMessagingDock
-          matchId={selectedMatchId}
-          messages={chat}
-          user={user}
-          token={token}
-          onOpenAuth={() => setAuthModalOpen(true)}
-          chatOpen={dockChatOpen}
-          onToggleChat={() => setDockChatOpen((prev) => !prev)}
-          askOpen={dockAskOpen}
-          onToggleAsk={() => setDockAskOpen((prev) => !prev)}
-        />
+      {/* LinkedIn-Style Bottom-Right Messaging & Ask AI Dock (Desktop md+ only) */}
+      {isDesktop && scorecard && (
+        <Suspense fallback={null}>
+          <DesktopMessagingDock
+            matchId={selectedMatchId}
+            messages={chat}
+            user={user}
+            token={token}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            chatOpen={dockChatOpen}
+            onToggleChat={() => setDockChatOpen((prev) => !prev)}
+            askOpen={dockAskOpen}
+            onToggleAsk={() => setDockAskOpen((prev) => !prev)}
+          />
+        </Suspense>
       )}
 
-      <AuthModal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onAuthSuccess={handleAuthSuccess}
-      />
-      <SystemInspectorModal
-        open={systemModalOpen}
-        onClose={() => setSystemModalOpen(false)}
-        matchId={selectedMatchId}
-        lastSeq={lastSeq}
-        connectionState={connectionState}
-        replayedCount={replayedCount}
-        ledgerStatus={ledgerStatus}
-        slaTelemetry={slaTelemetry}
-        offlineCachedAt={offlineCachedAt}
-      />
-      {scorecard && (
-        <ShareCardModal
-          open={shareModalOpen}
-          onClose={() => setShareModalOpen(false)}
-          scorecard={scorecard}
-          match={match}
-          userRank={user ? leaderboard.find((e) => e.userId === user.id) ?? null : null}
-          latestChat={chat.length > 0 ? chat[chat.length - 1] : null}
-          chatCount={chat.length}
-          latestBall={balls.length > 0 ? balls[balls.length - 1] : null}
-          defaultVariant={getThemeOption(theme).mode}
-          onSharedToast={(msg) => showWicketToast(msg, 3000)}
-        />
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <AuthModal
+            open={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            onAuthSuccess={handleAuthSuccess}
+          />
+        </Suspense>
+      )}
+      {systemModalOpen && (
+        <Suspense fallback={null}>
+          <SystemInspectorModal
+            open={systemModalOpen}
+            onClose={() => setSystemModalOpen(false)}
+            matchId={selectedMatchId}
+            lastSeq={lastSeq}
+            connectionState={connectionState}
+            replayedCount={replayedCount}
+            ledgerStatus={ledgerStatus}
+            slaTelemetry={slaTelemetry}
+            offlineCachedAt={offlineCachedAt}
+          />
+        </Suspense>
+      )}
+      {shareModalOpen && scorecard && (
+        <Suspense fallback={null}>
+          <ShareCardModal
+            open={shareModalOpen}
+            onClose={() => setShareModalOpen(false)}
+            scorecard={scorecard}
+            match={match}
+            userRank={user ? leaderboard.find((e) => e.userId === user.id) ?? null : null}
+            latestChat={chat.length > 0 ? chat[chat.length - 1] : null}
+            chatCount={chat.length}
+            latestBall={balls.length > 0 ? balls[balls.length - 1] : null}
+            defaultVariant={getThemeOption(theme).mode}
+            onSharedToast={(msg) => showWicketToast(msg, 3000)}
+          />
+        </Suspense>
       )}
       {installModal}
     </motion.div>
