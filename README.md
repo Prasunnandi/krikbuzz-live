@@ -57,18 +57,20 @@ If you are new to real-time web systems, here is how **Krikbuzz Live** works fro
 ## Architecture & Design Diagrams
 
 - **Interactive Figma / FigJam Boards**:
+  - [High-Level System Diagram Board](https://www.figma.com/board/YGfyZAzewGJZ3DMDfLOo3q)
   - [System Architecture & WebSocket Replay Board](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww) ([Architecture Node](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww?node-id=1-2) · [Sequence Node](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww?node-id=2-55))
   - [Database ER Diagram Board](https://www.figma.com/board/HdfiVJgmwgqF0ljsg02BGW)
 - **Downloaded High-Res PNG & Vector SVG Exports**: All diagrams are saved separately in [`docs/diagrams/`](docs/diagrams/) so every diagram is full-size and readable.
 
 | Diagram | High-Res Figma PNG | Vector SVG | What It Shows |
 | --- | --- | --- | --- |
-| **System Architecture** | [Download `figma-architecture.png`](docs/diagrams/figma-architecture.png) | [Download `system-architecture.svg`](docs/diagrams/system-architecture.svg) | Client PWA, Hono Edge Router, `MatchHub` + `RelayHub` Durable Objects, D1, and Grounded AI |
-| **Class & Module Diagram** | — | [Download `class-diagram.svg`](docs/diagrams/class-diagram.svg) | Backend Durable Object classes, shared TypeScript engines, `useMatchSocket`, and Mobile/Desktop UI modules |
+| **High-Level System Diagram** | [Download `figma-high-level-system.png`](docs/diagrams/figma-high-level-system.png) | — | End-to-end client, Hono router, static assets, `RelayHub` pools, `MatchHub` alarm/ledger, D1 & AI |
+| **System Architecture** | [Download `figma-architecture.png`](docs/diagrams/figma-architecture.png) | — | Client PWA, Hono Edge Router, `MatchHub` + `RelayHub` Durable Objects, D1, and Grounded AI |
+| **Class & Module Diagram** | [Download `figma-class-diagram.png`](docs/diagrams/figma-class-diagram.png) | [Download `class-diagram.svg`](docs/diagrams/class-diagram.svg) | Backend Durable Object classes, shared TypeScript engines, `useMatchSocket`, and Mobile/Desktop UI modules |
 | **WebSocket Replay Sequence** | [Download `figma-sequence.png`](docs/diagrams/figma-sequence.png) | [Download `ws-replay-sequence.svg`](docs/diagrams/ws-replay-sequence.svg) | How `?since=seq` recovers missed balls synchronously before live fan-out |
-| **ER Data Model** | [Download `figma-erd.png`](docs/diagrams/figma-erd.png) | [Download `erd-data-model.svg`](docs/diagrams/erd-data-model.svg) | Cloudflare D1 global tables + MatchHub per-match SQLite tables |
+| **ER Data Model** | [Download `figma-erd.png`](docs/diagrams/figma-erd.png) | — | Cloudflare D1 global tables + MatchHub per-match SQLite tables |
 
-### 1. System Architecture (FigJam Export + Vector)
+### 1. System Architecture (FigJam Export)
 ![Krikbuzz Live System Architecture](docs/diagrams/figma-architecture.png)
 
 ### 2. Class & Module Diagram
@@ -80,7 +82,7 @@ If you are new to real-time web systems, here is how **Krikbuzz Live** works fro
 ### 4. Entity-Relationship (ER) Data Model (FigJam Export)
 ![Database ER Data Model Diagram](docs/diagrams/figma-erd.png)
 
-> Vector SVG versions (`system-architecture.svg`, `ws-replay-sequence.svg`, `erd-data-model.svg`) are also available in [`docs/diagrams/`](docs/diagrams/). For the full 11-section engineering specification, file-by-file directory map, security model, and 100,000-fan scaling plan, read [`ARCHITECTURE.md`](ARCHITECTURE.md).
+> For the full 11-section engineering specification (including the Figma **High-Level System Diagram**), file-by-file directory map, security model, and 100,000-fan scaling plan, read [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 

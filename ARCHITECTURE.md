@@ -78,32 +78,17 @@ krikbuzz-live/
 ## 2. High-Level System Diagram
 
 - **Interactive Figma / FigJam Boards**:
+  - [High-Level System Diagram Board](https://www.figma.com/board/YGfyZAzewGJZ3DMDfLOo3q)
   - [System Architecture & Sequence Board](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww) ([Architecture Node](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww?node-id=1-2) · [Sequence Node](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww?node-id=2-55))
   - [Database ER Diagram Board](https://www.figma.com/board/HdfiVJgmwgqF0ljsg02BGW)
 - **Downloaded Separate High-Res Exports**:
-  - [System Architecture PNG (`docs/diagrams/figma-architecture.png`)](docs/diagrams/figma-architecture.png) · [SVG](docs/diagrams/system-architecture.svg)
+  - [High-Level System Diagram PNG (`docs/diagrams/figma-high-level-system.png`)](docs/diagrams/figma-high-level-system.png)
+  - [System Architecture PNG (`docs/diagrams/figma-architecture.png`)](docs/diagrams/figma-architecture.png)
+  - [Class & Module Diagram PNG (`docs/diagrams/figma-class-diagram.png`)](docs/diagrams/figma-class-diagram.png) · [SVG](docs/diagrams/class-diagram.svg)
   - [WebSocket Replay Sequence PNG (`docs/diagrams/figma-sequence.png`)](docs/diagrams/figma-sequence.png) · [SVG](docs/diagrams/ws-replay-sequence.svg)
-  - [Database ER Diagram PNG (`docs/diagrams/figma-erd.png`)](docs/diagrams/figma-erd.png) · [SVG](docs/diagrams/erd-data-model.svg)
-  - [Class & Module Diagram SVG (`docs/diagrams/class-diagram.svg`)](docs/diagrams/class-diagram.svg)
+  - [Database ER Diagram PNG (`docs/diagrams/figma-erd.png`)](docs/diagrams/figma-erd.png)
 
-```text
-Mobile / Web Client (React 19 + Tailwind v4 + Motion + WebCrypto Verifier + PWA)
-   │
-   ├── HTTPS REST (/api/*) ───────────────────────────────┐
-   └── WebSocket (/ws?matchId=<id>&since=<seq>&shard=auto)┤
-                                                          ▼
-                                   Cloudflare Worker Edge Router (Hono)
-                                   ├── Static Assets (SPA + sw.js + manifest)
-                                   ├── Cloudflare D1 (Users, Matches, Push Subs)
-                                   ├── Workers AI / Gemini / Groq / OpenRouter
-                                   ├── Durable Object: RelayHub Shards (relay-0..3 per matchId)
-                                   │     ├── Hibernating WebSocket Fan-Out Pools (horizontal scale)
-                                   │     └── Edge Push Buffer + RPC Replay Sync on Upgrade
-                                   └── Durable Object: MatchHub (1 authoritative writer per matchId)
-                                         ├── Embedded SQLite + SHA-256 Hash-Chained Delivery Ledger
-                                         ├── Durable Object Alarm (2.9s always-live simulator)
-                                         └── waitUntil Fan-Out to Active RelayHub Shards
-```
+![High-Level System Diagram](docs/diagrams/figma-high-level-system.png)
 
 ---
 
