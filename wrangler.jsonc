@@ -18,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "krikbuzz-db",
-      "database_id": "1291c5bd-436a-46e7-b35e-6270891f1f3a",
+      "database_id": "2d753988-74bb-4eb2-817f-fe9c1bf8f774",
       "migrations_dir": "./migrations"
     }
   ],
