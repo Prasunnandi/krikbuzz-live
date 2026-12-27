@@ -105,13 +105,13 @@ export function App() {
   const [mobileHeroExpanded, setMobileHeroExpanded] = useState(false);
   const [mobileFullHeroCollapsed, setMobileFullHeroCollapsed] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 768px)").matches : true
   );
   const pwaInstall = usePwaInstall();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const mq = window.matchMedia("(min-width: 1024px)");
+    const mq = window.matchMedia("(min-width: 768px)");
     const onChange = (ev: MediaQueryListEvent) => setIsDesktop(ev.matches);
     setIsDesktop(mq.matches);
     mq.addEventListener("change", onChange);
@@ -453,7 +453,7 @@ export function App() {
       className={
         lockViewportToInternalScroll
           ? "flex h-[100dvh] flex-col overflow-hidden"
-          : "min-h-screen pb-20 lg:pb-16"
+          : "min-h-screen pb-20 md:pb-16"
       }
     >
       <HeaderBar
@@ -519,7 +519,7 @@ export function App() {
         className={
           lockViewportToInternalScroll
             ? "mx-auto flex w-full max-w-7xl flex-1 min-h-0 flex-col gap-2 overflow-hidden px-3 pt-2 pb-[64px]"
-            : "mx-auto mt-3 max-w-7xl space-y-3 px-3 sm:mt-4 sm:space-y-4 sm:px-5 lg:max-w-[1440px]"
+            : "mx-auto mt-3 max-w-7xl space-y-3 px-3 sm:mt-4 sm:space-y-4 sm:px-5 md:max-w-[1440px]"
         }
       >
         {loading && !scorecard ? (
@@ -576,8 +576,8 @@ export function App() {
               onOpenSystemModal={() => setSystemModalOpen(true)}
             />
 
-            {/* Desktop View (lg+): Collapsible Ball-by-Ball (default collapsed) + Horizontally Expanded Scorecard */}
-            <div className="hidden space-y-4 lg:block">
+            {/* Desktop View (md+): Collapsible Ball-by-Ball (default collapsed) + Horizontally Expanded Scorecard */}
+            <div className="hidden space-y-4 md:block">
               {/* Collapsible Ball-by-Ball Strip (default collapsed) */}
               <section
                 aria-label="Collapsible ball-by-ball feed"
@@ -750,12 +750,12 @@ export function App() {
               </div>
             </div>
 
-            {/* Mobile View (< lg) */}
+            {/* Mobile View (< md) */}
             <div
               className={
                 lockViewportToInternalScroll
-                  ? "surface-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl p-2 lg:hidden"
-                  : "surface-card rounded-2xl p-3.5 lg:hidden"
+                  ? "surface-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl p-2 md:hidden"
+                  : "surface-card rounded-2xl p-3.5 md:hidden"
               }
             >
               {mobileTab === "live" && (
@@ -825,7 +825,7 @@ export function App() {
       {/* Mobile Sticky Bottom Navigation */}
       <nav
         aria-label="Mobile sections"
-        className="header-glass fixed inset-x-0 bottom-0 z-40 border-t px-2 py-1.5 backdrop-blur-md lg:hidden"
+        className="header-glass fixed inset-x-0 bottom-0 z-40 border-t px-2 py-1.5 backdrop-blur-md md:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
           {(

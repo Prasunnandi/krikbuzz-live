@@ -135,7 +135,7 @@ export function ScorecardPanel({ scorecard, balls = [], monteCarlo }: ScorecardP
       </div>
 
       {/* Horizontal Desktop Bento Grid for Manhattan & Worm (single-column on mobile) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* Over-by-Over Manhattan Chart */}
         {activeInn.oversList.length > 0 && (
           <div className="surface-elevated rounded-xl p-3">
@@ -298,11 +298,11 @@ export function ScorecardPanel({ scorecard, balls = [], monteCarlo }: ScorecardP
       </div>
 
       {/* Horizontal Analytics Row: Wagon Wheel + Desktop-Only Scoring DNA / Phase Impact + Batter Contribution */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <WagonWheelCard balls={balls} activeInnings={activeInn} />
 
         {/* Desktop-only Visual Analytics Card */}
-        <div className="hidden space-y-3 lg:block">
+        <div className="hidden space-y-3 md:block">
           {/* Visualization 1: Scoring DNA Donut & Phase Split */}
           <div className="surface-elevated rounded-xl p-3.5">
             <div className="mb-2.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-token">
@@ -450,7 +450,7 @@ export function ScorecardPanel({ scorecard, balls = [], monteCarlo }: ScorecardP
       </div>
 
       {/* Horizontal Batting & Bowling Tables (side-by-side on desktop) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* Batting Table */}
         <div className="surface-elevated overflow-x-auto rounded-xl">
           <table className="w-full text-left text-xs tabular-nums">

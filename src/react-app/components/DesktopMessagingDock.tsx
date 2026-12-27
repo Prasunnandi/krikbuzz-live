@@ -54,7 +54,7 @@ export function DesktopMessagingDock({
   return (
     <aside
       aria-label="Match messaging and AI dock"
-      className="pointer-events-none fixed bottom-0 right-5 z-40 hidden items-end gap-3 lg:flex"
+      className="pointer-events-none fixed bottom-0 right-5 z-40 hidden items-end gap-3 md:flex"
     >
       {/* LinkedIn-Style Ask Match AI Drawer */}
       <div
