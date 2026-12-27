@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 520" width="1120" height="520" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="seqArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34D399"/>
+    </marker>
+    <marker id="seqReply" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38BDF8"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="520" rx="20" fill="#070B14"/>
+  <text x="36" y="42" fill="#34D399" font-size="13" font-weight="800" letter-spacing="2">KRIKBUZZ LIVE · SEQUENCE DIAGRAM</text>
+  <text x="36" y="68" fill="#F8FAFC" font-size="22" font-weight="800">Lossless WebSocket Reconnect Replay (?since=seq) &amp; Live Fan-Out</text>
+
+  <!-- Lifelines -->
+  <rect x="70" y="96" width="180" height="42" rx="10" fill="#172033" stroke="#34D399"/>
+  <text x="160" y="122" fill="#F8FAFC" font-size="13" font-weight="800" text-anchor="middle">Fan Client (lastSeq=40)</text>
+  <line x1="160" y1="138" x2="160" y2="486" stroke="#334155" stroke-width="2" stroke-dasharray="5 5"/>
+
+  <rect x="350" y="96" width="190" height="42" rx="10" fill="#172033" stroke="#38BDF8"/>
+  <text x="445" y="122" fill="#BAE6FD" font-size="13" font-weight="800" text-anchor="middle">RelayHub Shard</text>
+  <line x1="445" y1="138" x2="445" y2="486" stroke="#334155" stroke-width="2" stroke-dasharray="5 5"/>
+
+  <rect x="640" y="96" width="190" height="42" rx="10" fill="#064E3B" stroke="#10B981"/>
+  <text x="735" y="122" fill="#6EE7B7" font-size="13" font-weight="800" text-anchor="middle">MatchHub DO (Writer)</text>
+  <line x1="735" y1="138" x2="735" y2="486" stroke="#334155" stroke-width="2" stroke-dasharray="5 5"/>
+
+  <rect x="910" y="96" width="160" height="42" rx="10" fill="#172033" stroke="#FBBF24"/>
+  <text x="990" y="122" fill="#FDE68A" font-size="13" font-weight="800" text-anchor="middle">SQLite Ledger</text>
+  <line x1="990" y1="138" x2="990" y2="486" stroke="#334155" stroke-width="2" stroke-dasharray="5 5"/>
+
+  <!-- Messages -->
+  <line x1="160" y1="176" x2="440" y2="176" stroke="#34D399" stroke-width="2" marker-end="url(#seqArrow)"/>
+  <text x="300" y="168" fill="#E2E8F0" font-size="12" text-anchor="middle">1. WS /ws?matchId=demo&amp;since=40</text>
+
+  <line x1="445" y1="216" x2="730" y2="216" stroke="#34D399" stroke-width="2" marker-end="url(#seqArrow)"/>
+  <text x="590" y="208" fill="#E2E8F0" font-size="12" text-anchor="middle">2. RPC getBallsSince(40)</text>
+
+  <line x1="735" y1="254" x2="985" y2="254" stroke="#34D399" stroke-width="2" marker-end="url(#seqArrow)"/>
+  <text x="860" y="246" fill="#E2E8F0" font-size="12" text-anchor="middle">3. SELECT WHERE seq &gt; 40</text>
+
+  <line x1="990" y1="292" x2="740" y2="292" stroke="#38BDF8" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#seqReply)"/>
+  <text x="865" y="284" fill="#93C5FD" font-size="12" text-anchor="middle">4. Rows seq=41, 42</text>
+
+  <line x1="735" y1="330" x2="450" y2="330" stroke="#38BDF8" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#seqReply)"/>
+  <text x="592" y="322" fill="#93C5FD" font-size="12" text-anchor="middle">5. Ordered Balls [41, 42]</text>
+
+  <line x1="445" y1="368" x2="165" y2="368" stroke="#38BDF8" stroke-width="2" marker-end="url(#seqReply)"/>
+  <text x="305" y="360" fill="#6EE7B7" font-size="12" font-weight="700" text-anchor="middle">6. Send #41, #42 + sync_complete</text>
+
+  <line x1="735" y1="416" x2="450" y2="416" stroke="#34D399" stroke-width="2" marker-end="url(#seqArrow)"/>
+  <text x="592" y="408" fill="#FDE68A" font-size="12" font-weight="700" text-anchor="middle">7. Alarm emits #43 -&gt; pushEvent()</text>
+
+  <line x1="445" y1="456" x2="165" y2="456" stroke="#34D399" stroke-width="2" marker-end="url(#seqArrow)"/>
+  <text x="305" y="448" fill="#6EE7B7" font-size="12" font-weight="700" text-anchor="middle">8. Live #43 (deduped if seq &lt;= lastSentSeq)</text>
+</svg>

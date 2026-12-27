@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 640" width="1180" height="640" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <rect width="1180" height="640" rx="20" fill="#070B14"/>
+  <text x="36" y="44" fill="#34D399" font-size="13" font-weight="800" letter-spacing="2">KRIKBUZZ LIVE · CLASS &amp; MODULE DIAGRAM</text>
+  <text x="36" y="72" fill="#F8FAFC" font-size="23" font-weight="800">Core Worker Classes, Shared Domain Models &amp; React Mobile/Web Modules</text>
+
+  <!-- MatchHub DO Class -->
+  <rect x="36" y="102" width="350" height="270" rx="14" fill="#0F172A" stroke="#10B981" stroke-width="1.8"/>
+  <rect x="36" y="102" width="350" height="38" rx="14" fill="#064E3B"/>
+  <text x="54" y="126" fill="#6EE7B7" font-size="14" font-weight="800">«DurableObject» MatchHub</text>
+  <text x="54" y="160" fill="#94A3B8" font-size="12" font-family="Consolas, monospace">- sql: SqlStorage</text>
+  <text x="54" y="178" fill="#94A3B8" font-size="12" font-family="Consolas, monospace">- chatRateWindow: Map&lt;userId, number[]&gt;</text>
+  <text x="54" y="196" fill="#94A3B8" font-size="12" font-family="Consolas, monospace">- lastBallHash: string | null</text>
+  <line x1="36" y1="210" x2="386" y2="210" stroke="#1E293B" stroke-width="1.5"/>
+  <text x="54" y="232" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ fetch(req) : WS 101 + Replay</text>
+  <text x="54" y="250" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ alarm() : 2.9s Demo Cadence</text>
+  <text x="54" y="268" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ emitNextBall(override?) : BallEvent</text>
+  <text x="54" y="286" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ submitPrediction(user, input)</text>
+  <text x="54" y="304" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ postChat(user, text) : 422 | 429 | 201</text>
+  <text x="54" y="322" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ askMatch(question) : GroundedAnswer</text>
+  <text x="54" y="340" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ getBallsSince(seq) : BallEvent[]</text>
+  <text x="54" y="358" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ getSystemSnapshot() : Telemetry</text>
+
+  <!-- RelayHub DO Class -->
+  <rect x="425" y="102" width="335" height="200" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="1.8"/>
+  <rect x="425" y="102" width="335" height="38" rx="14" fill="#0C4A6E"/>
+  <text x="443" y="126" fill="#BAE6FD" font-size="14" font-weight="800">«DurableObject» RelayHub (0..3)</text>
+  <text x="443" y="160" fill="#94A3B8" font-size="12" font-family="Consolas, monospace">- matchId: string</text>
+  <text x="443" y="178" fill="#94A3B8" font-size="12" font-family="Consolas, monospace">- shardId: string</text>
+  <line x1="425" y1="192" x2="760" y2="192" stroke="#1E293B" stroke-width="1.5"/>
+  <text x="443" y="214" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ fetch(req) : Edge WS Upgrade</text>
+  <text x="443" y="232" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ pushEvent(payload) : Fan-Out</text>
+  <text x="443" y="250" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ webSocketMessage(ws, ping)</text>
+  <text x="443" y="268" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ getShardStats() : SocketCount</text>
+
+  <!-- Shared Domain Models -->
+  <rect x="800" y="102" width="344" height="270" rx="14" fill="#0F172A" stroke="#FBBF24" stroke-width="1.8"/>
+  <rect x="800" y="102" width="344" height="38" rx="14" fill="#78350F"/>
+  <text x="818" y="126" fill="#FDE68A" font-size="14" font-weight="800">«Shared» Cricket &amp; AI Guardrails</text>
+  <text x="818" y="160" fill="#CBD5E1" font-size="12" font-family="Consolas, monospace">BallEvent { seq, innings, over,</text>
+  <text x="818" y="178" fill="#CBD5E1" font-size="12" font-family="Consolas, monospace">  runsOffBat, extras, isWicket, ballHash }</text>
+  <text x="818" y="198" fill="#CBD5E1" font-size="12" font-family="Consolas, monospace">MatchScorecard { latestSeq, innings[],</text>
+  <text x="818" y="216" fill="#CBD5E1" font-size="12" font-family="Consolas, monospace">  nextPredictableOver, overStarted }</text>
+  <line x1="800" y1="230" x2="1144" y2="230" stroke="#1E293B" stroke-width="1.5"/>
+  <text x="818" y="252" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ buildMatchScorecard(balls, meta)</text>
+  <text x="818" y="270" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ runMonteCarloMatchSim(card, trials)</text>
+  <text x="818" y="288" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ buildVerifiedFactSheet(card)</text>
+  <text x="818" y="306" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ validateLlmAnswerGrounding(ans)</text>
+  <text x="818" y="324" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ computeBallSha256(ball, prevHash)</text>
+  <text x="818" y="342" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ isOverLockedForPrediction(...)</text>
+
+  <!-- Frontend React Modules -->
+  <rect x="36" y="410" width="350" height="196" rx="14" fill="#0F172A" stroke="#A78BFA" stroke-width="1.8"/>
+  <rect x="36" y="410" width="350" height="36" rx="14" fill="#4C1D95"/>
+  <text x="54" y="433" fill="#DDD6FE" font-size="14" font-weight="800">«Hook» useMatchSocket</text>
+  <text x="54" y="466" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ scorecard: MatchScorecard | null</text>
+  <text x="54" y="484" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ balls: BallEvent[] &amp; chat: ChatMessage[]</text>
+  <text x="54" y="502" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ slaTelemetry: P50 / P95 / Max / Gaps</text>
+  <text x="54" y="520" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ ledgerStatus: Incremental SHA-256</text>
+  <text x="54" y="538" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ simulateNetworkDrop(sec)</text>
+  <text x="54" y="556" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ persistCurrentCache() (300ms debounce)</text>
+
+  <rect x="425" y="410" width="335" height="196" rx="14" fill="#0F172A" stroke="#10B981" stroke-width="1.8"/>
+  <rect x="425" y="410" width="335" height="36" rx="14" fill="#065F46"/>
+  <text x="443" y="433" fill="#A7F3D0" font-size="14" font-weight="800">«MobileUI» MobileMatchShell (F3)</text>
+  <text x="443" y="466" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">- stageBlock: 24px M02 Stadium Hero</text>
+  <text x="443" y="484" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">- OverviewPane: Crease Duel + BallFeed</text>
+  <text x="443" y="502" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">- ChartsPane: Manhattan + Worm + Wheel</text>
+  <text x="443" y="520" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">- PredictPane: Buckets + Leaderboard</text>
+  <text x="443" y="538" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">- LoungePane: LinkedIn Chat + Header AI</text>
+  <text x="443" y="556" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">- AskSheet: M09 Voice + Grounded Q&amp;A</text>
+
+  <rect x="800" y="410" width="344" height="196" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="1.8"/>
+  <rect x="800" y="410" width="344" height="36" rx="14" fill="#075985"/>
+  <text x="818" y="433" fill="#BAE6FD" font-size="14" font-weight="800">«DesktopUI» ScoreboardHero &amp; Dock</text>
+  <text x="818" y="466" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ ScoreboardHero: .m02-stadium-stage</text>
+  <text x="818" y="484" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ ScorecardPanel: Expanded Charts</text>
+  <text x="818" y="502" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ DesktopMessagingDock: Chat &amp; Ask AI</text>
+  <text x="818" y="520" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ ShareCardModal: 6 Canvas Templates</text>
+  <text x="818" y="538" fill="#E2E8F0" font-size="12" font-family="Consolas, monospace">+ SystemInspectorModal: 16-WS Bench</text>
+
+  <!-- Connectors -->
+  <line x1="386" y1="202" x2="425" y2="202" stroke="#38BDF8" stroke-width="2" stroke-dasharray="5 3"/>
+  <line x1="760" y1="202" x2="800" y2="202" stroke="#FBBF24" stroke-width="2" stroke-dasharray="5 3"/>
+  <line x1="211" y1="372" x2="211" y2="410" stroke="#A78BFA" stroke-width="2"/>
+  <line x1="386" y1="508" x2="425" y2="508" stroke="#10B981" stroke-width="2"/>
+  <line x1="760" y1="508" x2="800" y2="508" stroke="#38BDF8" stroke-width="2"/>
+</svg>

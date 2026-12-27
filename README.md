@@ -2,6 +2,97 @@
 
 A real-time, mobile-first cricket match centre powered by **Cloudflare Workers**, **SQLite-backed Durable Objects (WebSocket Hibernation + Alarms)**, **Cloudflare D1**, **React + Tailwind CSS v4**, and **Grounded AI**.
 
+[![Live Cloudflare Demo (Main 118)](https://img.shields.io/badge/Live%20Demo-Cloudflare%20Main%20118-10B981?style=for-the-badge&logo=cloudflare&logoColor=white)](https://krikbuzz-live.prasunnandi118.workers.dev)
+[![Alt Cloudflare Deployment](https://img.shields.io/badge/Alt%20Deployment-prasunnandi.workers.dev-0EA5E9?style=for-the-badge&logo=cloudflare&logoColor=white)](https://krikbuzz-live.prasunnandi.workers.dev)
+[![GitHub Repo](https://img.shields.io/badge/GitHub-Prasunnandi%2Fkrikbuzz--live-0F172A?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Prasunnandi/krikbuzz-live)
+
+---
+
+## Live Demo & Deployments
+
+| Environment | URL | Notes |
+| --- | --- | --- |
+| **Primary Live Demo (Cloudflare Main 118)** | https://krikbuzz-live.prasunnandi118.workers.dev | Always-live `demo` match, D1 + Durable Objects + Workers AI (`main` branch) |
+| **Direct Live Match Centre** | https://krikbuzz-live.prasunnandi118.workers.dev/?view=live | Opens straight into the live scoreboard, swipeable mobile UI, and charts |
+| **Secondary / Previous Cloudflare Deployment** | https://krikbuzz-live.prasunnandi.workers.dev | Earlier Cloudflare Workers deployment |
+| **Source Repository** | https://github.com/Prasunnandi/krikbuzz-live | Public repository (`main` branch) |
+
+---
+
+## How It Works (Beginner-Friendly Technical Overview)
+
+If you are new to real-time web systems, here is how **Krikbuzz Live** works from the moment a ball is bowled to the moment it updates on your phone:
+
+1. **One Authoritative Match Writer (`MatchHub` Durable Object)**:
+   - Every match (`demo`, `rcb-kkr`, `eng-sa`, `mi-csk`) has its own dedicated `MatchHub` instance on Cloudflare's edge.
+   - A built-in alarm triggers every **~2.9 seconds** for the `demo` match, generates the next cricket ball, gives it a unique increasing sequence number (`seq = 1, 2, 3...`), and saves it inside `MatchHub`'s embedded **SQLite** database.
+2. **Sub-Second WebSocket Fan-Out (`RelayHub` Shards)**:
+   - Instead of making the client refresh the page every second, the browser opens a persistent **WebSocket** (`/ws?matchId=demo&since=<lastSeq>`).
+   - Edge `RelayHub` shards (`relay-0` to `relay-3`) push every new ball to all connected phones and laptops in under a second (`< 250ms` typical edge latency).
+3. **Zero Missed Balls After Network Drops (`?since=seq` Replay)**:
+   - If your phone loses 4G/5G in a tunnel at ball `#120` and reconnects at `#124`, the browser automatically asks `/ws?...&since=120`.
+   - The server reads `seq > 120` from SQLite and sends `#121, #122, #123, #124` in exact order **before** any live ball arrives.
+4. **Zero-Hallucination Grounded AI ("Ask the Match")**:
+   - LLMs sometimes invent cricket stats. To stop that, the backend builds a `VerifiedMatchFactSheet` directly from the stored SQLite balls and checks every number in the AI's reply against that fact sheet. If the match doesn't track a stat (like ball speed in km/h or weather), the AI refuses honestly instead of guessing.
+5. **Mobile-First F3 Expressive UI + Desktop Match Centre**:
+   - On **mobile (`< 768px`)**, fans get an app-like **F3 Material Expressive** stage card, 4 horizontal swipeable panes (`Overview`, `Charts`, `Predict`, `Lounge`), a **LinkedIn-style Stadium Lounge** chat, and a floating **Ask AI + Voice** drawer.
+   - On **desktop (`md+`)**, fans get the dark-emerald stadium broadcast hero, collapsible Ball-by-Ball strip, expanded **Manhattan / Worm / Wagon Wheel** charts, live **Over Predictions & Leaderboard**, and a bottom-right **Messaging & Ask AI Dock**.
+
+---
+
+## Screenshots
+
+### Desktop Experience
+| Landing Page (Live Telemetry Hero) | Match Centre (F3 Broadcast Stage + Charts + Dock) |
+| --- | --- |
+| ![Desktop Landing Page](docs/screenshots/desktop-landing.png) | ![Desktop Match Centre](docs/screenshots/desktop-match.png) |
+
+### Mobile Experience (`390×844`)
+| Mobile Overview (F3 Stage + Crease Duel + Feed) | Mobile Lounge (LinkedIn-Style Chat + Inline Ask AI) |
+| --- | --- |
+| ![Mobile Overview](docs/screenshots/mobile-overview.png) | ![Mobile Lounge](docs/screenshots/mobile-lounge.png) |
+
+---
+
+## Architecture & Design Diagrams
+
+All diagrams below are stored as vector **SVG** files in [`docs/diagrams/`](docs/diagrams/) so you can view them directly in GitHub or download and import them into **Figma / FigJam** for editing.
+
+| Diagram | Preview / Download | What It Shows |
+| --- | --- | --- |
+| **System Architecture** | [Download `system-architecture.svg`](docs/diagrams/system-architecture.svg) | Client PWA, Hono Edge Router, `MatchHub` + `RelayHub` Durable Objects, D1, and Grounded AI |
+| **Class & Module Diagram** | [Download `class-diagram.svg`](docs/diagrams/class-diagram.svg) | Backend Durable Object classes, shared TypeScript engines, `useMatchSocket`, and Mobile/Desktop UI modules |
+| **WebSocket Replay Sequence** | [Download `ws-replay-sequence.svg`](docs/diagrams/ws-replay-sequence.svg) | How `?since=seq` recovers missed balls synchronously before live fan-out |
+| **ER Data Model** | [Download `erd-data-model.svg`](docs/diagrams/erd-data-model.svg) | Cloudflare D1 global tables + MatchHub per-match SQLite tables |
+
+### System Architecture Diagram
+![System Architecture Diagram](docs/diagrams/system-architecture.svg)
+
+### Class & Module Diagram
+![Class and Module Diagram](docs/diagrams/class-diagram.svg)
+
+### WebSocket Lossless Replay Sequence
+![WebSocket Replay Sequence Diagram](docs/diagrams/ws-replay-sequence.svg)
+
+### Entity-Relationship (ER) Data Model
+![ER Data Model Diagram](docs/diagrams/erd-data-model.svg)
+
+> For the full 11-section engineering specification, file-by-file directory map, security model, and 100,000-fan scaling plan, read [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+---
+
+## Tech Stack at a Glance
+
+| Layer | Technology | Why We Chose It |
+| --- | --- | --- |
+| **Frontend UI** | React 19, TypeScript, Tailwind CSS v4, Motion, Lucide | Fast, responsive mobile-first PWA with smooth swipe gestures and 6 Light/Dark stadium themes |
+| **API & Edge Router** | Cloudflare Workers + Hono | Runs close to users globally with near-zero cold start |
+| **Realtime & State** | Cloudflare Durable Objects (`MatchHub` + `RelayHub` shards) | Single-threaded per-match ordering + WebSocket Hibernation + embedded SQLite |
+| **Global Database** | Cloudflare D1 (SQLite) | Stores user accounts, match metadata, and Web Push subscriptions |
+| **AI & Voice** | Workers AI (Llama 3.1), Gemini / Groq / OpenRouter, Whisper STT | Async 1-line ball commentary, grounded Q&A, chat moderation, and voice transcription |
+| **Scale-Out Reference** | Node.js + `ws` + `ioredis` (`hub-redis/`) | Ready-to-run 2-instance Redis Pub/Sub cluster via Docker Compose |
+| **Testing** | Vitest, Node Contract Suite, 50-Socket Load Test | Verifies scoring math, RBAC, WS replay, rate limits, and AI guardrails |
+
 ---
 
 ## Features Implemented
