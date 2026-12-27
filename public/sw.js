@@ -1,4 +1,4 @@
-const CACHE_NAME = "krikbuzz-live-v7";
+const CACHE_NAME = "krikbuzz-live-v8";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
@@ -11,6 +11,14 @@ const APP_SHELL = [
   "/sfx/six.wav?v=real1",
   "/sfx/wicket.wav?v=real1",
 ];
+
+function isValidAssetResponse(pathname, res) {
+  if (!res || !res.ok) return false;
+  const ct = (res.headers.get("content-type") || "").toLowerCase();
+  if (pathname.endsWith(".css")) return ct.includes("text/css");
+  if (pathname.endsWith(".js") || pathname.endsWith(".mjs")) return ct.includes("javascript");
+  return !ct.includes("text/html");
+}
 
 async function preCacheAppShell() {
   const cache = await caches.open(CACHE_NAME);
@@ -26,9 +34,18 @@ async function preCacheAppShell() {
       while ((match = regex.exec(html)) !== null) {
         assetUrls.add(match[1]);
       }
-      if (assetUrls.size > 0) {
-        await cache.addAll(Array.from(assetUrls)).catch(() => {});
-      }
+      await Promise.all(
+        Array.from(assetUrls).map(async (assetPath) => {
+          try {
+            const assetRes = await fetch(assetPath, { cache: "no-store" });
+            if (isValidAssetResponse(assetPath, assetRes)) {
+              await cache.put(assetPath, assetRes.clone());
+            }
+          } catch {
+            // Skip individual asset pre-cache failure
+          }
+        })
+      );
     }
   } catch {
     // Ignore pre-cache fetch failures
@@ -54,20 +71,23 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws")) return;
 
-  // Cache-first for hashed assets, network-first with cache fallback for navigation/app shell
+  // Cache-first for hashed assets ONLY after strict MIME verification (never cache SPA text/html fallback)
   if (url.pathname.startsWith("/assets/")) {
     event.respondWith(
-      caches.match(event.request).then(
-        (cached) =>
-          cached ||
-          fetch(event.request).then((res) => {
-            if (res.ok) {
-              const copy = res.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-            }
-            return res;
-          })
-      )
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        if (cached && isValidAssetResponse(url.pathname, cached)) {
+          return cached;
+        }
+        if (cached) {
+          await cache.delete(event.request).catch(() => {});
+        }
+        const netRes = await fetch(event.request);
+        if (isValidAssetResponse(url.pathname, netRes)) {
+          await cache.put(event.request, netRes.clone());
+        }
+        return netRes;
+      })
     );
     return;
   }
