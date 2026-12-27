@@ -1,4 +1,4 @@
-const CACHE_NAME = "krikbuzz-live-v6";
+const CACHE_NAME = "krikbuzz-live-v7";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
@@ -6,10 +6,10 @@ const APP_SHELL = [
   "/icon-192.png",
   "/icon-512.png",
   "/icon-maskable-512.png",
-  "/sfx/hit.wav",
-  "/sfx/four.wav",
-  "/sfx/six.wav",
-  "/sfx/wicket.wav",
+  "/sfx/hit.wav?v=real1",
+  "/sfx/four.wav?v=real1",
+  "/sfx/six.wav?v=real1",
+  "/sfx/wicket.wav?v=real1",
 ];
 
 async function preCacheAppShell() {

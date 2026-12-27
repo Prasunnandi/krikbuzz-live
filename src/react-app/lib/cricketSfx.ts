@@ -3,10 +3,10 @@ import type { BallEvent } from "../../shared/types.ts";
 type SfxKind = "hit" | "four" | "six" | "wicket";
 
 const SFX_PATHS: Record<SfxKind, string> = {
-  hit: "/sfx/hit.wav",
-  four: "/sfx/four.wav",
-  six: "/sfx/six.wav",
-  wicket: "/sfx/wicket.wav",
+  hit: "/sfx/hit.wav?v=real1",
+  four: "/sfx/four.wav?v=real1",
+  six: "/sfx/six.wav?v=real1",
+  wicket: "/sfx/wicket.wav?v=real1",
 };
 
 let sharedAudioCtx: AudioContext | null = null;
