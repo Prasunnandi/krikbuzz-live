@@ -77,8 +77,10 @@ krikbuzz-live/
 
 ## 2. High-Level System Diagram
 
-Downloadable SVG Diagrams:
-- [System Architecture Diagram (`docs/diagrams/system-architecture.svg`)](docs/diagrams/system-architecture.svg)
+- **Interactive Figma / FigJam Board**: [Krikbuzz Live — Architecture & System Diagrams](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww)
+- **Downloaded Exports**:
+  - [FigJam Combined Board PNG (`docs/diagrams/figma-board.png`)](docs/diagrams/figma-board.png)
+  - [System Architecture Diagram (`docs/diagrams/system-architecture.svg`)](docs/diagrams/system-architecture.svg)
 - [Class & Module Diagram (`docs/diagrams/class-diagram.svg`)](docs/diagrams/class-diagram.svg)
 - [WebSocket Replay Sequence (`docs/diagrams/ws-replay-sequence.svg`)](docs/diagrams/ws-replay-sequence.svg)
 - [ER Data Model Diagram (`docs/diagrams/erd-data-model.svg`)](docs/diagrams/erd-data-model.svg)

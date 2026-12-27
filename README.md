@@ -56,14 +56,19 @@ If you are new to real-time web systems, here is how **Krikbuzz Live** works fro
 
 ## Architecture & Design Diagrams
 
-All diagrams below are stored as vector **SVG** files in [`docs/diagrams/`](docs/diagrams/) so you can view them directly in GitHub or download and import them into **Figma / FigJam** for editing.
+- **Interactive Figma / FigJam Board**: [Open Krikbuzz Live — Architecture & System Diagrams in FigJam](https://www.figma.com/board/T1LDD2zzcROAKYHm4WmUww) (contains System Architecture, WebSocket Replay Sequence, and Database ER diagrams).
+- **Downloaded Vector & PNG Exports**: All diagrams below are saved in [`docs/diagrams/`](docs/diagrams/) so you can view or download them directly from the repository.
 
 | Diagram | Preview / Download | What It Shows |
 | --- | --- | --- |
+| **Figma / FigJam Combined Board** | [Download `figma-board.png`](docs/diagrams/figma-board.png) | Exported PNG of the System Architecture, Sequence, and ER diagrams from FigJam |
 | **System Architecture** | [Download `system-architecture.svg`](docs/diagrams/system-architecture.svg) | Client PWA, Hono Edge Router, `MatchHub` + `RelayHub` Durable Objects, D1, and Grounded AI |
 | **Class & Module Diagram** | [Download `class-diagram.svg`](docs/diagrams/class-diagram.svg) | Backend Durable Object classes, shared TypeScript engines, `useMatchSocket`, and Mobile/Desktop UI modules |
 | **WebSocket Replay Sequence** | [Download `ws-replay-sequence.svg`](docs/diagrams/ws-replay-sequence.svg) | How `?since=seq` recovers missed balls synchronously before live fan-out |
 | **ER Data Model** | [Download `erd-data-model.svg`](docs/diagrams/erd-data-model.svg) | Cloudflare D1 global tables + MatchHub per-match SQLite tables |
+
+### FigJam Board Export (System Architecture + Sequence + ER Diagram)
+![Krikbuzz Live FigJam Diagrams](docs/diagrams/figma-board.png)
 
 ### System Architecture Diagram
 ![System Architecture Diagram](docs/diagrams/system-architecture.svg)
