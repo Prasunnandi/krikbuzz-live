@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bot,
@@ -118,6 +118,7 @@ function encodePcm16ToWav(samples: Float32Array, sampleRate: number): Blob {
 }
 
 export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProps) {
+  const inputId = useId();
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [listening, setListening] = useState(false);
@@ -728,11 +729,11 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
         }}
         className="flex w-full min-w-0 shrink-0 items-center gap-1.5 pt-1 sm:gap-2"
       >
-        <label htmlFor="ask-match-input" className="sr-only">
+        <label htmlFor={inputId} className="sr-only">
           Ask a question about the match
         </label>
         <input
-          id="ask-match-input"
+          id={inputId}
           type="text"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}

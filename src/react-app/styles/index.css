@@ -348,3 +348,63 @@ html.light .pitch-radar-box .text-slate-300 {
   border: 1px solid var(--chat-bubble-border);
   color: var(--text-primary);
 }
+
+/* M02 Broadcast Stage + M09 Expressive Tonal + M12 Mobile Gesture Pager */
+.m02-stadium-stage {
+  background:
+    radial-gradient(280px 140px at 85% 0%, rgba(16, 185, 129, 0.28), transparent 65%),
+    linear-gradient(155deg, #042f2e 0%, #0a1929 58%, #0f172a 100%);
+  color: #f8fafc;
+}
+
+.m02-score-display {
+  font-family: "Barlow Condensed", Impact, system-ui, sans-serif;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.015em;
+}
+
+.m02-stadium-stage .m02-mint-ink {
+  color: #6ee7b7;
+}
+
+.m02-stadium-stage .m02-sub-ink {
+  color: #a7f3d0;
+}
+
+.m02-stadium-stage .m02-muted-ink {
+  color: rgba(226, 232, 240, 0.8);
+}
+
+.m02-stadium-stage .m02-white-ink {
+  color: #ffffff;
+}
+
+.m3-tonal-surface {
+  background: rgba(5, 150, 105, 0.09);
+  border: 1px solid rgba(5, 150, 105, 0.24);
+  color: var(--text-primary);
+}
+
+html[data-theme="skyline"] .m3-tonal-surface {
+  background: rgba(2, 132, 199, 0.09);
+  border-color: rgba(2, 132, 199, 0.24);
+}
+
+html.dark .m3-tonal-surface {
+  background: rgba(16, 185, 129, 0.13);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+html[data-theme="royal"] .m3-tonal-surface {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.mobile-f3-shell .surface-card {
+  border-radius: 22px;
+}
+
+.mobile-f3-shell .surface-elevated {
+  border-radius: 18px;
+}

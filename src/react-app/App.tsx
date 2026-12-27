@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
-  Bot,
   ChevronDown,
   ChevronUp,
   ClipboardList,
   Maximize2,
-  MessageSquare,
   Minimize2,
   RefreshCw,
   Shield,
@@ -16,14 +14,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { formatBallBadge, runMonteCarloMatchSim } from "../shared/cricket.ts";
 import type { BallEvent, MatchInfo, PublicUser } from "../shared/types.ts";
 import { AdminControls } from "./components/AdminControls.tsx";
-import { AskMatchPanel } from "./components/AskMatchPanel.tsx";
 import { AuthModal } from "./components/AuthModal.tsx";
 import { BallFeed } from "./components/BallFeed.tsx";
 import { DesktopMessagingDock } from "./components/DesktopMessagingDock.tsx";
-import { FanChatPanel } from "./components/FanChatPanel.tsx";
 import { HeaderBar } from "./components/HeaderBar.tsx";
 import { InstallAppModal } from "./components/InstallAppModal.tsx";
 import { LandingPage } from "./components/LandingPage.tsx";
+import { MobileMatchShell } from "./components/MobileMatchShell.tsx";
 import { PredictionsPanel } from "./components/PredictionsPanel.tsx";
 import { ScorecardPanel } from "./components/ScorecardPanel.tsx";
 import { ScoreboardHero } from "./components/ScoreboardHero.tsx";
@@ -39,9 +36,13 @@ import {
   saveStoredAuth,
 } from "./lib/api.ts";
 import { playBallSfx, playSfxTogglePing, preloadCricketSfx } from "./lib/cricketSfx.ts";
+import {
+  loadSavedMobileLayout,
+  saveMobileLayout,
+  type MobileLayoutId,
+} from "./lib/mobileLayout.ts";
 import { applyDocumentTheme, getThemeOption, loadSavedTheme, type ThemeId } from "./lib/themes.ts";
 
-type MobileTab = "live" | "scorecard" | "predict" | "chat" | "ask";
 type LeftDesktopTab = "scorecard" | "admin";
 
 const WICKET_ALERTS_KEY = "krikbuzz_wicket_alerts_v1";
@@ -96,18 +97,23 @@ export function App() {
   const [wicketToast, setWicketToast] = useState<string | null>(null);
   const [predictionRefresh, setPredictionRefresh] = useState(0);
 
-  const [mobileTab, setMobileTab] = useState<MobileTab>("live");
+  const [mobileLayout, setMobileLayout] = useState<MobileLayoutId>(() => loadSavedMobileLayout());
+  const [mobilePage, setMobilePage] = useState<number>(0);
+  const [mobileAskOpen, setMobileAskOpen] = useState<boolean>(false);
   const [leftTab, setLeftTab] = useState<LeftDesktopTab>("scorecard");
   const [desktopBallFeedOpen, setDesktopBallFeedOpen] = useState(false);
   const [desktopScorecardWide, setDesktopScorecardWide] = useState(false);
   const [dockChatOpen, setDockChatOpen] = useState(false);
   const [dockAskOpen, setDockAskOpen] = useState(false);
-  const [mobileHeroExpanded, setMobileHeroExpanded] = useState(false);
-  const [mobileFullHeroCollapsed, setMobileFullHeroCollapsed] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(min-width: 768px)").matches : true
   );
   const pwaInstall = usePwaInstall();
+
+  const handleSelectMobileLayout = useCallback((nextLayout: MobileLayoutId) => {
+    setMobileLayout(nextLayout);
+    saveMobileLayout(nextLayout);
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -376,17 +382,22 @@ export function App() {
       if (matchId) setSelectedMatchId(matchId);
       setLeftTab("scorecard");
       if (panel === "scorecard") {
-        setMobileTab("scorecard");
+        setMobilePage(1);
+        setMobileAskOpen(false);
       } else if (panel === "predict") {
-        setMobileTab("predict");
+        setMobilePage(2);
+        setMobileAskOpen(false);
       } else if (panel === "chat") {
         setDockChatOpen(true);
-        setMobileTab("chat");
+        setMobilePage(3);
+        setMobileAskOpen(false);
       } else if (panel === "ask") {
         setDockAskOpen(true);
-        setMobileTab("ask");
+        setMobilePage(0);
+        setMobileAskOpen(true);
       } else {
-        setMobileTab("live");
+        setMobilePage(0);
+        setMobileAskOpen(false);
       }
       setView("match");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -436,13 +447,7 @@ export function App() {
     );
   }
 
-  const isFocusedMobileTab = !isDesktop && (mobileTab === "chat" || mobileTab === "ask");
-  const isCompactMobileHero = isDesktop
-    ? false
-    : isFocusedMobileTab
-      ? !mobileHeroExpanded
-      : mobileFullHeroCollapsed;
-  const lockViewportToInternalScroll = isFocusedMobileTab && isCompactMobileHero;
+  const isMobileMatchLock = !isDesktop && Boolean(scorecard);
 
   return (
     <motion.div
@@ -451,9 +456,9 @@ export function App() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.28 }}
       className={
-        lockViewportToInternalScroll
+        isMobileMatchLock
           ? "flex h-[100dvh] flex-col overflow-hidden"
-          : "min-h-screen pb-20 md:pb-16"
+          : "min-h-screen pb-8 md:pb-16"
       }
     >
       <HeaderBar
@@ -474,6 +479,8 @@ export function App() {
         onToggleWicketAlerts={() => void handleToggleWicketAlerts()}
         theme={theme}
         onSelectTheme={setTheme}
+        mobileLayout={mobileLayout}
+        onSelectMobileLayout={handleSelectMobileLayout}
         onInstallApp={() => void pwaInstall.triggerInstall()}
         isAppInstalled={pwaInstall.isInstalled}
         user={user}
@@ -485,9 +492,9 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="mx-auto mt-3 max-w-7xl px-3 sm:px-5"
+          className="mx-auto mt-2 w-full max-w-7xl shrink-0 px-3 sm:mt-3 sm:px-5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-300 shadow-lg">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-300 shadow-lg">
             <span>
               Lossless Replay Complete: Recovered {replayBanner.replayed} missed ball(s) (#
               {replayBanner.fromSeq} -&gt; #{replayBanner.toSeq}) in order via /ws?since=seq
@@ -507,9 +514,9 @@ export function App() {
         <div
           role="status"
           aria-live="assertive"
-          className="mx-auto mt-3 max-w-7xl px-3 sm:px-5"
+          className="mx-auto mt-2 w-full max-w-7xl shrink-0 px-3 sm:mt-3 sm:px-5"
         >
-          <div className="rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-2.5 text-xs font-bold text-rose-200 shadow-lg">
+          <div className="rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-2 text-xs font-bold text-rose-200 shadow-lg">
             {wicketToast}
           </div>
         </div>
@@ -517,8 +524,8 @@ export function App() {
 
       <main
         className={
-          lockViewportToInternalScroll
-            ? "mx-auto flex w-full max-w-7xl flex-1 min-h-0 flex-col gap-2 overflow-hidden px-3 pt-2 pb-[64px]"
+          isMobileMatchLock
+            ? "flex w-full flex-1 min-h-0 flex-col overflow-hidden"
             : "mx-auto mt-3 max-w-7xl space-y-3 px-3 sm:mt-4 sm:space-y-4 sm:px-5 md:max-w-[1440px]"
         }
       >
@@ -544,40 +551,28 @@ export function App() {
           </div>
         ) : scorecard ? (
           <>
-            <ScoreboardHero
-              match={match}
-              scorecard={scorecard}
-              balls={balls}
-              inningsSummaries={inningsSummaries}
-              offlineCachedAt={offlineCachedAt}
-              isOffline={connectionState === "offline"}
-              onRetryConnection={() => {
-                void refreshSnapshot().then(() => reconnectNow());
-              }}
-              floatingReactions={floatingReactions}
-              onSendReaction={(emoji) => sendReaction(emoji, user?.name ?? "Fan")}
-              monteCarlo={monteCarlo}
-              compact={isCompactMobileHero}
-              onToggleCompact={
-                isDesktop
-                  ? undefined
-                  : () => {
-                      if (isFocusedMobileTab) {
-                        setMobileHeroExpanded((prev) => !prev);
-                      } else {
-                        setMobileFullHeroCollapsed((prev) => !prev);
-                      }
-                    }
-              }
-              sfxEnabled={sfxEnabled}
-              onToggleSfx={handleToggleSfx}
-              onShareCard={() => setShareModalOpen(true)}
-              slaTelemetry={slaTelemetry}
-              onOpenSystemModal={() => setSystemModalOpen(true)}
-            />
-
-            {/* Desktop View (md+): Collapsible Ball-by-Ball (default collapsed) + Horizontally Expanded Scorecard */}
+            {/* Desktop View (md+): Unchanged ScoreboardHero + Collapsible Ball-by-Ball + Expanded Scorecard */}
             <div className="hidden space-y-4 md:block">
+              <ScoreboardHero
+                match={match}
+                scorecard={scorecard}
+                balls={balls}
+                inningsSummaries={inningsSummaries}
+                offlineCachedAt={offlineCachedAt}
+                isOffline={connectionState === "offline"}
+                onRetryConnection={() => {
+                  void refreshSnapshot().then(() => reconnectNow());
+                }}
+                floatingReactions={floatingReactions}
+                onSendReaction={(emoji) => sendReaction(emoji, user?.name ?? "Fan")}
+                monteCarlo={monteCarlo}
+                sfxEnabled={sfxEnabled}
+                onToggleSfx={handleToggleSfx}
+                onShareCard={() => setShareModalOpen(true)}
+                slaTelemetry={slaTelemetry}
+                onOpenSystemModal={() => setSystemModalOpen(true)}
+              />
+
               {/* Collapsible Ball-by-Ball Strip (default collapsed) */}
               <section
                 aria-label="Collapsible ball-by-ball feed"
@@ -750,58 +745,42 @@ export function App() {
               </div>
             </div>
 
-            {/* Mobile View (< md) */}
-            <div
-              className={
-                lockViewportToInternalScroll
-                  ? "surface-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl p-2 md:hidden"
-                  : "surface-card rounded-2xl p-3.5 md:hidden"
-              }
-            >
-              {mobileTab === "live" && (
-                <div className="space-y-4">
-                  <BallFeed balls={balls} loading={loading} />
-                  <AdminControls
-                    matchId={selectedMatchId}
-                    scorecard={scorecard}
-                    user={user}
-                    token={token}
-                    onOpenAuth={() => setAuthModalOpen(true)}
-                    onAfterSimulate={() => void refreshSnapshot()}
-                  />
-                </div>
-              )}
-              {mobileTab === "scorecard" && (
-                <ScorecardPanel scorecard={scorecard} balls={balls} monteCarlo={monteCarlo} />
-              )}
-              {mobileTab === "predict" && (
-                <PredictionsPanel
-                  matchId={selectedMatchId}
-                  scorecard={scorecard}
-                  leaderboard={leaderboard}
-                  user={user}
-                  token={token}
-                  onOpenAuth={() => setAuthModalOpen(true)}
-                  refreshTrigger={predictionRefresh}
-                  monteCarlo={monteCarlo}
-                />
-              )}
-              {mobileTab === "chat" && (
-                <FanChatPanel
-                  matchId={selectedMatchId}
-                  messages={chat}
-                  user={user}
-                  token={token}
-                  onOpenAuth={() => setAuthModalOpen(true)}
-                  fillHeight={lockViewportToInternalScroll}
-                />
-              )}
-              {mobileTab === "ask" && (
-                <AskMatchPanel
-                  matchId={selectedMatchId}
-                  fillHeight={lockViewportToInternalScroll}
-                />
-              )}
+            {/* Mobile View (< md): F1 Broadcast Stage & F3 Material Expressive Switchable Architectures */}
+            <div className="flex flex-1 min-h-0 flex-col overflow-hidden md:hidden">
+              <MobileMatchShell
+                match={match}
+                matchId={selectedMatchId}
+                scorecard={scorecard}
+                balls={balls}
+                inningsSummaries={inningsSummaries}
+                leaderboard={leaderboard}
+                chat={chat}
+                user={user}
+                token={token}
+                loading={loading}
+                offlineCachedAt={offlineCachedAt}
+                isOffline={connectionState === "offline"}
+                onRetryConnection={() => {
+                  void refreshSnapshot().then(() => reconnectNow());
+                }}
+                floatingReactions={floatingReactions}
+                onSendReaction={(emoji) => sendReaction(emoji, user?.name ?? "Fan")}
+                monteCarlo={monteCarlo}
+                slaTelemetry={slaTelemetry}
+                sfxEnabled={sfxEnabled}
+                onToggleSfx={handleToggleSfx}
+                onShareCard={() => setShareModalOpen(true)}
+                onOpenSystemModal={() => setSystemModalOpen(true)}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onAfterSimulate={() => void refreshSnapshot()}
+                predictionRefresh={predictionRefresh}
+                mobileLayout={mobileLayout}
+                onSelectMobileLayout={handleSelectMobileLayout}
+                mobilePage={mobilePage}
+                onChangeMobilePage={setMobilePage}
+                askDrawerOpen={mobileAskOpen}
+                onSetAskDrawerOpen={setMobileAskOpen}
+              />
             </div>
           </>
         ) : null}
@@ -821,45 +800,6 @@ export function App() {
           onToggleAsk={() => setDockAskOpen((prev) => !prev)}
         />
       )}
-
-      {/* Mobile Sticky Bottom Navigation */}
-      <nav
-        aria-label="Mobile sections"
-        className="header-glass fixed inset-x-0 bottom-0 z-40 border-t px-2 py-1.5 backdrop-blur-md md:hidden"
-      >
-        <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
-          {(
-            [
-              { id: "live", label: "Live", icon: Activity },
-              { id: "scorecard", label: "Card", icon: ClipboardList },
-              { id: "predict", label: "Predict", icon: Target },
-              { id: "chat", label: "Chat", icon: MessageSquare },
-              { id: "ask", label: "Ask AI", icon: Bot },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = mobileTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setMobileTab(item.id);
-                  if (item.id === "chat" || item.id === "ask") {
-                    setMobileHeroExpanded(false);
-                  }
-                }}
-                className={`flex flex-col items-center justify-center rounded-xl py-1.5 text-[10px] font-semibold transition ${
-                  active ? "bg-emerald-500/15 text-emerald-400" : "text-muted-token"
-                }`}
-              >
-                <Icon className="mb-0.5 h-4 w-4" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
 
       <AuthModal
         open={authModalOpen}

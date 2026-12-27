@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Palette } from "lucide-react";
+import { Check, Palette, Smartphone } from "lucide-react";
+import { MOBILE_LAYOUT_OPTIONS, type MobileLayoutId } from "../lib/mobileLayout.ts";
 import { APP_THEMES, getThemeOption, type ThemeId } from "../lib/themes.ts";
 
 interface ThemePickerProps {
   theme: ThemeId;
   onSelectTheme: (theme: ThemeId) => void;
+  mobileLayout?: MobileLayoutId;
+  onSelectMobileLayout?: (layout: MobileLayoutId) => void;
   compactOnMobile?: boolean;
 }
 
-export function ThemePicker({ theme, onSelectTheme, compactOnMobile = true }: ThemePickerProps) {
+export function ThemePicker({
+  theme,
+  onSelectTheme,
+  mobileLayout,
+  onSelectMobileLayout,
+  compactOnMobile = true,
+}: ThemePickerProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const current = getThemeOption(theme);
@@ -149,6 +158,51 @@ export function ThemePicker({ theme, onSelectTheme, compactOnMobile = true }: Th
               );
             })}
           </div>
+
+          {mobileLayout && onSelectMobileLayout && (
+            <div className="md:hidden">
+              <div className="my-2 border-t border-slate-800/40" />
+              <div className="mb-1.5 flex items-center gap-1.5 px-2 text-[10px] font-bold uppercase tracking-wider text-muted-token">
+                <Smartphone className="h-3 w-3 text-emerald-400" />
+                <span>Mobile Layout</span>
+              </div>
+              <div className="space-y-1">
+                {MOBILE_LAYOUT_OPTIONS.map((opt) => {
+                  const active = opt.id === mobileLayout;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      onClick={() => {
+                        onSelectMobileLayout(opt.id);
+                        setOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                        active
+                          ? "bg-emerald-500/15 font-bold text-emerald-400"
+                          : "hover:bg-slate-500/10"
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1.5">
+                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-emerald-400">
+                            {opt.shortLabel}
+                          </span>
+                          <span className="truncate">{opt.name}</span>
+                        </span>
+                        <span className="mt-0.5 block truncate text-[10px] font-normal text-muted-token">
+                          {opt.subtitle}
+                        </span>
+                      </span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

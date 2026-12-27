@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, ArrowDown, MessageSquare, Send, Shield } from "lucide-react";
 import type { ChatMessage, PublicUser } from "../../shared/types.ts";
 import { ApiError, api } from "../lib/api.ts";
@@ -47,6 +47,7 @@ export function FanChatPanel({
   onOpenAuth,
   fillHeight = false,
 }: FanChatPanelProps) {
+  const inputId = useId();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -247,11 +248,11 @@ export function FanChatPanel({
 
       {user ? (
         <form onSubmit={handleSubmit} className="flex w-full min-w-0 shrink-0 items-center gap-2 pt-1">
-          <label htmlFor="fan-chat-input" className="sr-only">
+          <label htmlFor={inputId} className="sr-only">
             Send a chat message
           </label>
           <input
-            id="fan-chat-input"
+            id={inputId}
             type="text"
             maxLength={500}
             value={text}

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { MatchInfo, PublicUser } from "../../shared/types.ts";
 import type { ConnectionState } from "../hooks/useMatchSocket.ts";
+import type { MobileLayoutId } from "../lib/mobileLayout.ts";
 import type { ThemeId } from "../lib/themes.ts";
 import { BrandLogo } from "./BrandLogo.tsx";
 import { ThemePicker } from "./ThemePicker.tsx";
@@ -35,6 +36,8 @@ interface HeaderBarProps {
   onToggleWicketAlerts: () => void;
   theme: ThemeId;
   onSelectTheme: (theme: ThemeId) => void;
+  mobileLayout?: MobileLayoutId;
+  onSelectMobileLayout?: (layout: MobileLayoutId) => void;
   onInstallApp?: () => void;
   isAppInstalled?: boolean;
   user: PublicUser | null;
@@ -60,6 +63,8 @@ export function HeaderBar({
   onToggleWicketAlerts,
   theme,
   onSelectTheme,
+  mobileLayout,
+  onSelectMobileLayout,
   onInstallApp,
   isAppInstalled = false,
   user,
@@ -245,7 +250,12 @@ export function HeaderBar({
               {wicketAlertsEnabled ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
             </button>
 
-            <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
+            <ThemePicker
+              theme={theme}
+              onSelectTheme={onSelectTheme}
+              mobileLayout={mobileLayout}
+              onSelectMobileLayout={onSelectMobileLayout}
+            />
 
             {onInstallApp && (
               <button
