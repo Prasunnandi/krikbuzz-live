@@ -22,6 +22,7 @@ import { LandingPage } from "./components/LandingPage.tsx";
 import { PredictionsPanel } from "./components/PredictionsPanel.tsx";
 import { ScorecardPanel } from "./components/ScorecardPanel.tsx";
 import { ScoreboardHero } from "./components/ScoreboardHero.tsx";
+import { ShareCardModal } from "./components/ShareCardModal.tsx";
 import { SystemInspectorModal } from "./components/SystemInspectorModal.tsx";
 import { useMatchSocket } from "./hooks/useMatchSocket.ts";
 import { usePwaInstall } from "./hooks/usePwaInstall.ts";
@@ -33,8 +34,7 @@ import {
   saveStoredAuth,
 } from "./lib/api.ts";
 import { playBallSfx, playSfxTogglePing, preloadCricketSfx } from "./lib/cricketSfx.ts";
-import { shareMatchCard } from "./lib/shareCard.ts";
-import { applyDocumentTheme, loadSavedTheme, type ThemeId } from "./lib/themes.ts";
+import { applyDocumentTheme, getThemeOption, loadSavedTheme, type ThemeId } from "./lib/themes.ts";
 
 type MobileTab = "live" | "scorecard" | "predict" | "chat" | "ask";
 type LeftDesktopTab = "live" | "scorecard" | "admin";
@@ -80,7 +80,7 @@ export function App() {
     if (typeof window === "undefined") return false;
     return localStorage.getItem(SFX_KEY) === "1";
   });
-  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [wicketAlertsEnabled, setWicketAlertsEnabled] = useState(() => {
     if (typeof window === "undefined") return false;
     return (
@@ -227,26 +227,6 @@ export function App() {
       playSfxTogglePing();
     } else {
       localStorage.removeItem(SFX_KEY);
-    }
-  };
-
-  const handleShareCard = async () => {
-    if (!scorecard) return;
-    const shareUrl = `${window.location.origin}/?view=live&match=${encodeURIComponent(selectedMatchId)}`;
-    const userRank = user ? leaderboard.find((e) => e.userId === user.id) ?? null : null;
-    try {
-      const res = await shareMatchCard(scorecard, match, shareUrl, userRank);
-      const badge = res.method === "clipboard" ? "Copied!" : "Shared!";
-      setShareFeedback(badge);
-      window.setTimeout(() => setShareFeedback(null), 2500);
-      showWicketToast(
-        res.method === "clipboard"
-          ? "Live match scorecard card copied to clipboard!"
-          : "Live match scorecard card shared!",
-        3000
-      );
-    } catch {
-      // Ignore native share cancel
     }
   };
 
@@ -586,8 +566,7 @@ export function App() {
               }
               sfxEnabled={sfxEnabled}
               onToggleSfx={handleToggleSfx}
-              onShareCard={() => void handleShareCard()}
-              shareFeedback={shareFeedback}
+              onShareCard={() => setShareModalOpen(true)}
               slaTelemetry={slaTelemetry}
               onOpenSystemModal={() => setSystemModalOpen(true)}
             />
@@ -848,6 +827,17 @@ export function App() {
         slaTelemetry={slaTelemetry}
         offlineCachedAt={offlineCachedAt}
       />
+      {scorecard && (
+        <ShareCardModal
+          open={shareModalOpen}
+          onClose={() => setShareModalOpen(false)}
+          scorecard={scorecard}
+          match={match}
+          userRank={user ? leaderboard.find((e) => e.userId === user.id) ?? null : null}
+          defaultVariant={getThemeOption(theme).mode}
+          onSharedToast={(msg) => showWicketToast(msg, 3000)}
+        />
+      )}
       {installModal}
     </motion.div>
   );

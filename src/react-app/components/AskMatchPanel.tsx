@@ -593,7 +593,9 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
                       <Bot className="h-3.5 w-3.5" />
                     </div>
                     <div className="chat-bubble-ai min-w-0 flex-1 space-y-2 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs">
-                      <p className="text-[12.5px] leading-relaxed text-slate-200">{item.answer}</p>
+                      <p className="whitespace-pre-line text-[12.5px] leading-[1.55] text-slate-200">
+                        {item.answer}
+                      </p>
 
                       {item.citations && item.citations.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
@@ -601,9 +603,9 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
                             <span
                               key={`${item.id}-cit-${idx}`}
                               title={`${cit.label}: ${cit.detail}`}
-                              className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300"
+                              className="inline-block max-w-full rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10.5px] leading-snug text-emerald-300"
                             >
-                              <span className="font-bold">{cit.label}:</span>
+                              <strong className="mr-1 font-bold">{cit.label}:</strong>
                               <span className="opacity-90">{cit.detail}</span>
                             </span>
                           ))}
@@ -734,7 +736,7 @@ export function AskMatchPanel({ matchId, fillHeight = false }: AskMatchPanelProp
           type="text"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about scorers, wickets..."
+          placeholder="Ask match stats..."
           className="surface-card h-10 min-w-0 flex-1 rounded-full px-3.5 text-base placeholder:text-slate-500 sm:h-9 sm:text-xs"
         />
         <button

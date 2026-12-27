@@ -146,7 +146,9 @@ export function HeaderBar({
                 title={`Signed in as ${user.name} (${user.role}) — tap to sign out`}
                 className="surface-elevated inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-muted-token transition hover:text-rose-400"
               >
-                <span className="max-w-[58px] truncate text-slate-200">{user.name.split(" ")[0]}</span>
+                <span className="max-w-[58px] truncate text-slate-200">
+                  {user.role === "admin" ? "Admin" : user.name.split(" ")[0]}
+                </span>
                 <LogOut className="h-3.5 w-3.5 shrink-0" />
               </button>
             ) : (

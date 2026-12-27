@@ -160,7 +160,14 @@ export function ScoreboardHero({
 
             <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
               <span className="text-lg font-black tracking-tight">
-                {activeInn?.battingTeam.split(" ")[0]} {activeInn?.runs ?? 0}/{activeInn?.wickets ?? 0}
+                {activeInn
+                  ? activeInn.battingTeam === scorecard.teamA
+                    ? scorecard.teamAShort
+                    : activeInn.battingTeam === scorecard.teamB
+                      ? scorecard.teamBShort
+                      : activeInn.battingTeam
+                  : scorecard.teamAShort}{" "}
+                {activeInn?.runs ?? 0}/{activeInn?.wickets ?? 0}
               </span>
               <span className="text-xs font-semibold text-slate-300">
                 ({activeInn?.overs ?? "0.0"} ov)

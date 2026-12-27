@@ -453,6 +453,11 @@ describe("Ask AI Specific Queries (Last Wicket, Current Match) & Hinglish Chat",
     const cmAns = answerMatchQuestionDeterministic("current match", facts);
     expect(cmAns).toContain(fixture.teamA.name);
     expect(cmAns).toContain(fixture.teamB.name);
+    expect(cmAns).toContain("\n• ");
+
+    const cmAudit = auditAnswerClaims(cmAns, facts);
+    expect(cmAudit.citations.some((c) => c.label === "Inn 1")).toBe(true);
+    expect(cmAudit.citations.every((c) => !c.label.includes("Scorecard"))).toBe(true);
 
     const seedMsgs = buildInitialSeedChat(fixture.teamA.name, fixture.teamB.name);
     expect(seedMsgs.length).toBeGreaterThanOrEqual(14);

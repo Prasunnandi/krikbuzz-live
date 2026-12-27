@@ -420,17 +420,17 @@ export function answerMatchQuestionDeterministic(
     if (!s && !ns) {
       return "Batters have not faced a delivery yet in the current innings.";
     }
-    const parts: string[] = [];
-    if (s) parts.push(`${s.name}* ${s.runs} (${s.balls}b, SR ${s.strikeRate})`);
-    if (ns) parts.push(`${ns.name} ${ns.runs} (${ns.balls}b, SR ${ns.strikeRate})`);
-    return `At the crease for ${active.battingTeam}: ${parts.join(" & ")} (${active.runs}/${active.wickets} in ${active.overs} ov).`;
+    const bullets: string[] = [];
+    if (s) bullets.push(`• ${s.name}* — ${s.runs} (${s.balls}b, SR ${s.strikeRate})`);
+    if (ns) bullets.push(`• ${ns.name} — ${ns.runs} (${ns.balls}b, SR ${ns.strikeRate})`);
+    return `At the crease for ${active.battingTeam} (${active.runs}/${active.wickets} in ${active.overs} ov):\n${bullets.join("\n")}`;
   }
 
   if (/\b(1st innings|first innings|innings 1)\b/i.test(q)) {
     const inn1 = factSheet.innings[0];
     if (!inn1) return "Innings 1 data is not available yet.";
     const top1 = [...inn1.batsmen].sort((a, b) => b.runs - a.runs)[0];
-    return `Innings 1: ${inn1.battingTeam} scored ${inn1.runs}/${inn1.wickets} in ${inn1.overs} overs (CRR ${inn1.runRate}, ${inn1.fours} fours, ${inn1.sixes} sixes)${top1 ? `; top scorer: ${top1.name} ${top1.runs} (${top1.balls})` : ""}.`;
+    return `Innings 1 · ${inn1.battingTeam}: ${inn1.runs}/${inn1.wickets} (${inn1.overs} ov, CRR ${inn1.runRate})\n• Boundaries: ${inn1.fours} fours, ${inn1.sixes} sixes${top1 ? `\n• Top scorer: ${top1.name} ${top1.runs} (${top1.balls}b)` : ""}`;
   }
 
   if (/\b(2nd innings|second innings|innings 2)\b/i.test(q)) {
@@ -439,22 +439,29 @@ export function answerMatchQuestionDeterministic(
       const inn1 = factSheet.innings[0];
       return `Innings 2 has not started yet; ${inn1.battingTeam} is ${inn1.runs}/${inn1.wickets} in Innings 1 (${inn1.overs} ov).`;
     }
-    return `Innings 2: ${inn2.battingTeam} is ${inn2.runs}/${inn2.wickets} in ${inn2.overs} overs (CRR ${inn2.runRate})${factSheet.target !== null ? ` chasing target ${factSheet.target}` : ""}.`;
+    return `Innings 2 · ${inn2.battingTeam}: ${inn2.runs}/${inn2.wickets} (${inn2.overs} ov, CRR ${inn2.runRate})${factSheet.target !== null ? `\n• Chasing Target ${factSheet.target} (Need ${factSheet.requiredRuns ?? 0}, RRR ${factSheet.requiredRunRate ?? "—"})` : ""}`;
   }
 
   if (/\b(current match|this match|which match|who is playing|match info|teams|live match|score|scorecard|status|summary|crease|bowler)\b/i.test(q)) {
-    const lines = factSheet.innings.map(
-      (i) => `${i.battingTeam}: ${i.runs}/${i.wickets} (${i.overs} ov, CRR ${i.runRate})`
+    const header = `${factSheet.teams.teamA} vs ${factSheet.teams.teamB} · ${factSheet.oversLimit}-Over Match (Cycle #${factSheet.matchCycle})`;
+    const scoreLines = factSheet.innings.map(
+      (i) => `• Inn ${i.innings} (${i.battingTeam}): ${i.runs}/${i.wickets} (${i.overs} ov, CRR ${i.runRate})`
     );
-    const chaseNote =
-      factSheet.target !== null && factSheet.requiredRuns !== null && !factSheet.resultText
-        ? ` Target ${factSheet.target} (need ${factSheet.requiredRuns} in ${factSheet.requiredRunRate !== null ? `RRR ${factSheet.requiredRunRate}` : "remaining balls"}).`
-        : "";
-    const crease = factSheet.activeCrease.striker
-      ? ` On crease: ${factSheet.activeCrease.striker}* & ${factSheet.activeCrease.nonStriker}; bowling: ${factSheet.activeCrease.bowler}.`
-      : "";
-    const result = factSheet.resultText ? ` Result: ${factSheet.resultText}.` : "";
-    return `${factSheet.teams.teamA} vs ${factSheet.teams.teamB} (Cycle #${factSheet.matchCycle}, ${factSheet.oversLimit}-over match): ${lines.join(" | ")}.${chaseNote}${crease}${result}`;
+    const extras: string[] = [];
+    if (factSheet.target !== null && factSheet.requiredRuns !== null && !factSheet.resultText) {
+      extras.push(
+        `• Chase: Target ${factSheet.target} · Need ${factSheet.requiredRuns}${factSheet.requiredRunRate !== null ? ` (RRR ${factSheet.requiredRunRate})` : ""}`
+      );
+    }
+    if (factSheet.activeCrease.striker) {
+      extras.push(
+        `• Crease: ${factSheet.activeCrease.striker}* & ${factSheet.activeCrease.nonStriker} | Bowler: ${factSheet.activeCrease.bowler}`
+      );
+    }
+    if (factSheet.resultText) {
+      extras.push(`• Result: ${factSheet.resultText}`);
+    }
+    return [header, ...scoreLines, ...extras].join("\n");
   }
 
   if (/\b(highest strike rate|best strike rate|fastest runs)\b/i.test(q)) {
@@ -527,23 +534,23 @@ export function auditAnswerClaims(
   if (factSheet.topScorerOverall && lower.includes(factSheet.topScorerOverall.name.split(" ").pop()!.toLowerCase())) {
     const t = factSheet.topScorerOverall;
     citations.push({
-      label: "Top Scorer Ledger",
-      detail: `${t.name}: ${t.runs}(${t.balls}b), SR ${t.strikeRate}`,
+      label: "Top Scorer",
+      detail: `${t.name} ${t.runs}(${t.balls}b), SR ${t.strikeRate}`,
     });
   }
 
   if (factSheet.topBowlerOverall && lower.includes(factSheet.topBowlerOverall.name.split(" ").pop()!.toLowerCase())) {
     const bw = factSheet.topBowlerOverall;
     citations.push({
-      label: "Top Bowler Ledger",
-      detail: `${bw.name}: ${bw.wickets}/${bw.runs} (${bw.overs} ov)`,
+      label: "Top Bowler",
+      detail: `${bw.name} ${bw.wickets}/${bw.runs} (${bw.overs} ov)`,
     });
   }
 
   if (factSheet.target !== null && (lower.includes("target") || lower.includes("need") || lower.includes("required"))) {
     citations.push({
-      label: "Chase Target",
-      detail: `Target ${factSheet.target} · Need ${factSheet.requiredRuns ?? 0}`,
+      label: "Target",
+      detail: `${factSheet.target} · Need ${factSheet.requiredRuns ?? 0}`,
     });
   }
 
@@ -554,7 +561,7 @@ export function auditAnswerClaims(
       lower.includes(String(inn.runRate))
     ) {
       citations.push({
-        label: `Inn ${inn.innings} Scorecard`,
+        label: `Inn ${inn.innings}`,
         detail: `${inn.battingTeam} ${inn.runs}/${inn.wickets} (${inn.overs} ov, CRR ${inn.runRate})`,
       });
     }
