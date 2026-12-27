@@ -606,25 +606,6 @@ export default {
       return app.fetch(request, env, ctx);
     }
     if (env.ASSETS) {
-      if (url.pathname.startsWith("/assets/")) {
-        const assetRes = await env.ASSETS.fetch(request);
-        const ct = (assetRes.headers.get("content-type") ?? "").toLowerCase();
-        const isCss = url.pathname.endsWith(".css");
-        const isJs = url.pathname.endsWith(".js") || url.pathname.endsWith(".mjs");
-        if ((isCss && !ct.includes("text/css")) || (isJs && ct.includes("text/html")) || !assetRes.ok) {
-          return new Response("Asset unavailable", {
-            status: 404,
-            headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" },
-          });
-        }
-        const headers = new Headers(assetRes.headers);
-        headers.set("Cache-Control", "public, max-age=31536000, immutable");
-        return new Response(assetRes.body, {
-          status: assetRes.status,
-          statusText: assetRes.statusText,
-          headers,
-        });
-      }
       return env.ASSETS.fetch(request);
     }
     return app.fetch(request, env, ctx);
