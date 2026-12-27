@@ -2,19 +2,24 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   Bot,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   RefreshCw,
   Shield,
   Target,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { runMonteCarloMatchSim } from "../shared/cricket.ts";
+import { formatBallBadge, runMonteCarloMatchSim } from "../shared/cricket.ts";
 import type { BallEvent, MatchInfo, PublicUser } from "../shared/types.ts";
 import { AdminControls } from "./components/AdminControls.tsx";
 import { AskMatchPanel } from "./components/AskMatchPanel.tsx";
 import { AuthModal } from "./components/AuthModal.tsx";
 import { BallFeed } from "./components/BallFeed.tsx";
+import { DesktopMessagingDock } from "./components/DesktopMessagingDock.tsx";
 import { FanChatPanel } from "./components/FanChatPanel.tsx";
 import { HeaderBar } from "./components/HeaderBar.tsx";
 import { InstallAppModal } from "./components/InstallAppModal.tsx";
@@ -37,8 +42,7 @@ import { playBallSfx, playSfxTogglePing, preloadCricketSfx } from "./lib/cricket
 import { applyDocumentTheme, getThemeOption, loadSavedTheme, type ThemeId } from "./lib/themes.ts";
 
 type MobileTab = "live" | "scorecard" | "predict" | "chat" | "ask";
-type LeftDesktopTab = "live" | "scorecard" | "admin";
-type RightDesktopTab = "predict" | "chat" | "ask";
+type LeftDesktopTab = "scorecard" | "admin";
 
 const WICKET_ALERTS_KEY = "krikbuzz_wicket_alerts_v1";
 const SFX_KEY = "krikbuzz_sfx_v1";
@@ -93,8 +97,11 @@ export function App() {
   const [predictionRefresh, setPredictionRefresh] = useState(0);
 
   const [mobileTab, setMobileTab] = useState<MobileTab>("live");
-  const [leftTab, setLeftTab] = useState<LeftDesktopTab>("live");
-  const [rightTab, setRightTab] = useState<RightDesktopTab>("predict");
+  const [leftTab, setLeftTab] = useState<LeftDesktopTab>("scorecard");
+  const [desktopBallFeedOpen, setDesktopBallFeedOpen] = useState(false);
+  const [desktopScorecardWide, setDesktopScorecardWide] = useState(false);
+  const [dockChatOpen, setDockChatOpen] = useState(false);
+  const [dockAskOpen, setDockAskOpen] = useState(false);
   const [mobileHeroExpanded, setMobileHeroExpanded] = useState(false);
   const [mobileFullHeroCollapsed, setMobileFullHeroCollapsed] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -367,20 +374,18 @@ export function App() {
   const handleEnterMatch = useCallback(
     (matchId?: string, panel?: "live" | "scorecard" | "predict" | "chat" | "ask") => {
       if (matchId) setSelectedMatchId(matchId);
+      setLeftTab("scorecard");
       if (panel === "scorecard") {
-        setLeftTab("scorecard");
         setMobileTab("scorecard");
       } else if (panel === "predict") {
-        setRightTab("predict");
         setMobileTab("predict");
       } else if (panel === "chat") {
-        setRightTab("chat");
+        setDockChatOpen(true);
         setMobileTab("chat");
       } else if (panel === "ask") {
-        setRightTab("ask");
+        setDockAskOpen(true);
         setMobileTab("ask");
       } else {
-        setLeftTab("live");
         setMobileTab("live");
       }
       setView("match");
@@ -448,7 +453,7 @@ export function App() {
       className={
         lockViewportToInternalScroll
           ? "flex h-[100dvh] flex-col overflow-hidden"
-          : "min-h-screen pb-20 lg:pb-8"
+          : "min-h-screen pb-20 lg:pb-16"
       }
     >
       <HeaderBar
@@ -514,7 +519,7 @@ export function App() {
         className={
           lockViewportToInternalScroll
             ? "mx-auto flex w-full max-w-7xl flex-1 min-h-0 flex-col gap-2 overflow-hidden px-3 pt-2 pb-[64px]"
-            : "mx-auto mt-3 max-w-7xl space-y-3 px-3 sm:mt-4 sm:space-y-4 sm:px-5"
+            : "mx-auto mt-3 max-w-7xl space-y-3 px-3 sm:mt-4 sm:space-y-4 sm:px-5 lg:max-w-[1440px]"
         }
       >
         {loading && !scorecard ? (
@@ -571,62 +576,136 @@ export function App() {
               onOpenSystemModal={() => setSystemModalOpen(true)}
             />
 
-            {/* Desktop Bento Split (lg+) */}
-            <div className="hidden gap-4 lg:grid lg:grid-cols-12">
-              {/* Left 7 cols: Live Commentary / Scorecard / Admin */}
-              <div className="surface-card rounded-2xl p-4 lg:col-span-7">
-                <div className="mb-3 flex items-center justify-between border-b border-slate-800/70 pb-2.5">
-                  <div className="flex gap-1.5" role="tablist" aria-label="Match centre view">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={leftTab === "live"}
-                      onClick={() => setLeftTab("live")}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                        leftTab === "live"
-                          ? "bg-emerald-500 text-slate-950"
-                          : "surface-elevated text-muted-token hover:text-slate-100"
-                      }`}
-                    >
+            {/* Desktop View (lg+): Collapsible Ball-by-Ball (default collapsed) + Horizontally Expanded Scorecard */}
+            <div className="hidden space-y-4 lg:block">
+              {/* Collapsible Ball-by-Ball Strip (default collapsed) */}
+              <section
+                aria-label="Collapsible ball-by-ball feed"
+                className="surface-card rounded-2xl px-4 py-3"
+              >
+                <button
+                  type="button"
+                  onClick={() => setDesktopBallFeedOpen((prev) => !prev)}
+                  aria-expanded={desktopBallFeedOpen}
+                  className="flex w-full items-center justify-between gap-3 text-left"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-400">
                       <Activity className="h-3.5 w-3.5" />
                       <span>Ball-by-Ball</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={leftTab === "scorecard"}
-                      onClick={() => setLeftTab("scorecard")}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                        leftTab === "scorecard"
-                          ? "bg-emerald-500 text-slate-950"
-                          : "surface-elevated text-muted-token hover:text-slate-100"
-                      }`}
-                    >
-                      <ClipboardList className="h-3.5 w-3.5" />
-                      <span>Scorecard</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={leftTab === "admin"}
-                      onClick={() => setLeftTab("admin")}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                        leftTab === "admin"
-                          ? "bg-amber-400 text-slate-950"
-                          : "surface-elevated text-muted-token hover:text-slate-100"
-                      }`}
-                    >
-                      <Shield className="h-3.5 w-3.5" />
-                      <span>Simulator</span>
-                    </button>
+                    </span>
+                    {balls.length > 0 ? (
+                      (() => {
+                        const latest = balls[balls.length - 1];
+                        return (
+                          <p className="min-w-0 truncate text-xs text-muted-token">
+                            <span className="font-mono font-bold text-emerald-400">
+                              {latest.overDisplay}
+                            </span>{" "}
+                            <span className="mx-1 rounded bg-slate-500/15 px-1.5 py-0.5 font-mono text-[11px] font-bold">
+                              {formatBallBadge(latest)}
+                            </span>
+                            <span>
+                              {latest.bowler} to {latest.striker} — {latest.commentary}
+                            </span>
+                          </p>
+                        );
+                      })()
+                    ) : (
+                      <span className="text-xs text-muted-token">
+                        Waiting for live deliveries…
+                      </span>
+                    )}
                   </div>
-                  <span className="text-[11px] tabular-nums text-muted-token">
-                    {balls.length} balls in cycle
-                  </span>
-                </div>
 
-                <div className="max-h-[540px] overflow-y-auto pr-1">
-                  {leftTab === "live" && <BallFeed balls={balls} loading={loading} />}
+                  <div className="flex shrink-0 items-center gap-2 text-xs font-semibold text-muted-token">
+                    <span className="tabular-nums">{balls.length} balls</span>
+                    <span className="surface-elevated inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px]">
+                      <span>{desktopBallFeedOpen ? "Collapse" : "Expand Feed"}</span>
+                      {desktopBallFeedOpen ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </span>
+                  </div>
+                </button>
+
+                {desktopBallFeedOpen && (
+                  <div className="mt-3 max-h-[420px] overflow-y-auto border-t border-slate-500/15 pt-3 pr-1">
+                    <BallFeed balls={balls} loading={loading} />
+                  </div>
+                )}
+              </section>
+
+              {/* Horizontally Expanded Scorecard (Default Open) + Predict Rail */}
+              <div className="grid grid-cols-12 gap-4">
+                <div
+                  className={`surface-card rounded-2xl p-4 ${
+                    desktopScorecardWide ? "col-span-12" : "col-span-8"
+                  }`}
+                >
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/35 pb-2.5">
+                    <div className="flex gap-1.5" role="tablist" aria-label="Match centre view">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={leftTab === "scorecard"}
+                        onClick={() => setLeftTab("scorecard")}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                          leftTab === "scorecard"
+                            ? "bg-emerald-500 text-slate-950"
+                            : "surface-elevated text-muted-token hover:text-emerald-400"
+                        }`}
+                      >
+                        <ClipboardList className="h-3.5 w-3.5" />
+                        <span>Scorecard</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={leftTab === "admin"}
+                        onClick={() => setLeftTab("admin")}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                          leftTab === "admin"
+                            ? "bg-amber-400 text-slate-950"
+                            : "surface-elevated text-muted-token hover:text-amber-300"
+                        }`}
+                      >
+                        <Shield className="h-3.5 w-3.5" />
+                        <span>Simulator</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] tabular-nums text-muted-token">
+                        {balls.length} balls in cycle
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDesktopScorecardWide((prev) => !prev)}
+                        className="surface-elevated inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition hover:border-emerald-500/40"
+                        title={
+                          desktopScorecardWide
+                            ? "Restore side-by-side layout with Predictions"
+                            : "Expand Scorecard across full horizontal width"
+                        }
+                      >
+                        {desktopScorecardWide ? (
+                          <>
+                            <Minimize2 className="h-3 w-3 text-emerald-400" />
+                            <span>Split View</span>
+                          </>
+                        ) : (
+                          <>
+                            <Maximize2 className="h-3 w-3 text-emerald-400" />
+                            <span>Expand Full Width</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
                   {leftTab === "scorecard" && (
                     <ScorecardPanel scorecard={scorecard} balls={balls} monteCarlo={monteCarlo} />
                   )}
@@ -641,56 +720,22 @@ export function App() {
                     />
                   )}
                 </div>
-              </div>
 
-              {/* Right 5 cols: Predictions / Chat / Ask the Match */}
-              <div className="surface-card rounded-2xl p-4 lg:col-span-5">
-                <div className="mb-3 flex gap-1.5 border-b border-slate-800/70 pb-2.5" role="tablist" aria-label="Interactive fan panels">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={rightTab === "predict"}
-                    onClick={() => setRightTab("predict")}
-                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                      rightTab === "predict"
-                        ? "bg-emerald-500 text-slate-950"
-                        : "surface-elevated text-muted-token hover:text-slate-100"
-                    }`}
-                  >
-                    <Target className="h-3.5 w-3.5" />
-                    <span>Predict</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={rightTab === "chat"}
-                    onClick={() => setRightTab("chat")}
-                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                      rightTab === "chat"
-                        ? "bg-emerald-500 text-slate-950"
-                        : "surface-elevated text-muted-token hover:text-slate-100"
-                    }`}
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" />
-                    <span>Fan Chat</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={rightTab === "ask"}
-                    onClick={() => setRightTab("ask")}
-                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                      rightTab === "ask"
-                        ? "bg-emerald-500 text-slate-950"
-                        : "surface-elevated text-muted-token hover:text-slate-100"
-                    }`}
-                  >
-                    <Bot className="h-3.5 w-3.5" />
-                    <span>Ask Match</span>
-                  </button>
-                </div>
-
-                {rightTab === "predict" && (
+                {/* Live Over Predictions & Leaderboard Rail */}
+                <div
+                  className={`surface-card rounded-2xl p-4 ${
+                    desktopScorecardWide ? "col-span-12" : "col-span-4"
+                  }`}
+                >
+                  <div className="mb-3 flex items-center justify-between border-b border-slate-800/35 pb-2.5">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-bold">
+                      <Target className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Over Predictions &amp; Leaderboard</span>
+                    </div>
+                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                      LIVE ARENA
+                    </span>
+                  </div>
                   <PredictionsPanel
                     matchId={selectedMatchId}
                     scorecard={scorecard}
@@ -701,17 +746,7 @@ export function App() {
                     refreshTrigger={predictionRefresh}
                     monteCarlo={monteCarlo}
                   />
-                )}
-                {rightTab === "chat" && (
-                  <FanChatPanel
-                    matchId={selectedMatchId}
-                    messages={chat}
-                    user={user}
-                    token={token}
-                    onOpenAuth={() => setAuthModalOpen(true)}
-                  />
-                )}
-                {rightTab === "ask" && <AskMatchPanel matchId={selectedMatchId} />}
+                </div>
               </div>
             </div>
 
@@ -771,6 +806,21 @@ export function App() {
           </>
         ) : null}
       </main>
+
+      {/* LinkedIn-Style Bottom-Right Messaging & Ask AI Dock (Desktop lg+ only) */}
+      {scorecard && (
+        <DesktopMessagingDock
+          matchId={selectedMatchId}
+          messages={chat}
+          user={user}
+          token={token}
+          onOpenAuth={() => setAuthModalOpen(true)}
+          chatOpen={dockChatOpen}
+          onToggleChat={() => setDockChatOpen((prev) => !prev)}
+          askOpen={dockAskOpen}
+          onToggleAsk={() => setDockAskOpen((prev) => !prev)}
+        />
+      )}
 
       {/* Mobile Sticky Bottom Navigation */}
       <nav

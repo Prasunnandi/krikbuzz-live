@@ -91,7 +91,7 @@ export function HeaderBar({
 
   return (
     <header className="header-glass sticky top-0 z-40 border-b backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl flex-col gap-1.5 px-3 py-2 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:py-2.5">
+      <div className="mx-auto flex max-w-7xl flex-col gap-1.5 px-3 py-2 sm:px-5 lg:max-w-[1440px] lg:flex-row lg:items-center lg:justify-between lg:py-2.5">
         {/* Row 1 on Mobile / Left on Desktop: Brand + Match Selector + Mobile Sign-in */}
         <div className="flex w-full min-w-0 items-center justify-between gap-2 lg:w-auto lg:justify-start">
           <div className="flex min-w-0 flex-1 items-center gap-2 lg:flex-initial">
