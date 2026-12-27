@@ -157,7 +157,7 @@ If you are new to real-time web systems, here is how **Krikbuzz Live** works fro
 ### Setup & Run
 ```bash
 npm install
-cp .dev.vars.example .dev.vars
+cp .env.example .dev.vars   # or cp .dev.vars.example .dev.vars
 npm run build
 npm run dev:local   # Boots Wrangler/Miniflare locally at http://127.0.0.1:8787
 ```
@@ -182,3 +182,33 @@ docker compose up --build
 ### Demo Accounts (Seeded for Testing)
 - **Fan**: `fan@krikbuzz.live` / `FanPass#2026`
 - **Admin**: `admin@krikbuzz.live` / `KrikbuzzAdmin#2026` (override via `ADMIN_SEED_PASSWORD` secret in production)
+
+---
+
+## Feature Status Matrix
+
+| Requirement | Status | Verification Evidence |
+| --- | --- | --- |
+| **M1 · Auth & Roles (`fan` / `admin`)** | Done (Live) | `POST /api/auth/signup`, `login`, `me`; server-enforced `401`/`403` on `/simulate` |
+| **M2 · Sequenced Live Feed & Scorecard** | Done (Live) | Monotonic `seq`, legal-ball overs, CRR/RRR/batters/bowlers (`vitest` + `contract.mjs`) |
+| **M3 · Sub-1s WebSocket Fan-Out & Replay** | Done (Live) | 50-client live load test passed (`avg=453ms, max=468ms`); 10-client `?since=seq` replay |
+| **M4 · Over Predictions & Leaderboard** | Done (Live) | Auto-lock on first ball (`409`), duplicate block (`409`), `+10`/`+3` scoring |
+| **M5 · Realtime Chat, 5/10s Limit & AI Mod** | Done (Live) | Sliding window `429` + deterministic & LLM moderation `422` (`contract.mjs`) |
+| **M6 · Grounded AI Commentary & Ask Match** | Done (Live) | Async `ctx.waitUntil` commentary + numeric auditor & missing-stat refusal |
+| **M7 · Mobile-First Responsive & Accessible UX** | Done (Live) | F3 mobile swipe deck + LinkedIn Lounge, Desktop Hero + Dock, skeletons, `aria-live` |
+| **G1 · Scaled WebSocket Hub** | Done (Live) | 4-shard `RelayHub` DO fan-out + reference 2-instance `hub-redis/` Redis Pub/Sub |
+| **G2 · AI Innings Summary (3 Highlights)** | Done (Live) | Generated automatically at innings end and broadcast over `/ws` |
+| **Bonus · Wicket Web Push, Offline PWA, Voice Ask** | Done (Live) | VAPID `ES256` Web Push, Service Worker `v8` offline scorecard, mic/WAV + Whisper STT |
+
+---
+
+## AI Usage Log
+
+### Runtime AI (Inside the Deployed App)
+- **Cloudflare Workers AI (`@cf/meta/llama-3.1-8b-instruct-fast`) & Whisper STT**: Primary zero-config edge inference for 1-line ball commentary (`M6a`), grounded Q&A (`M6b`), chat abuse moderation (`M5`), innings highlights (`G2`), and mobile/desktop voice transcription (`/api/matches/:id/transcribe`).
+- **Optional External Providers (`src/worker/ai.ts`)**: Supports `GEMINI_API_KEY`, `GROQ_API_KEY`, and `OPENROUTER_API_KEY` with automatic fallback to Workers AI and deterministic grounding so no request ever fails if an external key hits quota.
+- **Anti-Hallucination Guardrail**: All `/ask` prompts receive only a server-computed `VerifiedMatchFactSheet`; every numeric token in LLM output is validated against `allowedNumbers` before returning.
+
+### Development AI (How This Project Was Built)
+- **AI Coding Assistant (Antigravity / Gemini)**: Used to scaffold the Cloudflare Workers + Hono backend, `MatchHub` & `RelayHub` Durable Objects, React 19 UI components, Playwright/contract verification scripts, and FigJam architecture diagrams.
+- **Human Ownership & Verification**: Every requirement, API contract, WebSocket replay edge case, SQLite schema, and UI iteration (Desktop ScoreboardHero, Mobile F3 swipe deck, LinkedIn Lounge) was reviewed, tested live against `https://krikbuzz-live.prasunnandi118.workers.dev`, and verified via `vitest`, `contract.mjs`, and `ws-load-50.mjs`.

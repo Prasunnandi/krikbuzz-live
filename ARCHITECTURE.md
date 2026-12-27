@@ -215,7 +215,19 @@ At **100,000 concurrent fans watching one match (`demo`)**:
 
 ---
 
-## 12. Project Identification & Glossary
+## 12. Key Architectural Trade-offs
+
+| Decision | Chosen Approach | Alternative Considered | Why / Trade-off |
+| --- | --- | --- | --- |
+| **Per-Match Writer State** | Single-threaded `MatchHub` Durable Object + co-located SQLite | Central PostgreSQL + polling/locking | Zero network hop between writer & DB guarantees monotonic `seq` and synchronous `?since=seq` replay; trades off single-thread CPU at extreme fan-out, which `RelayHub` shards solve |
+| **WebSocket Fan-Out** | 4 `RelayHub` DO shards + `hub-redis/` Redis Pub/Sub reference | Single WebSocket server | Isolates socket memory/CPU from the authoritative writer and scales horizontally by adding shards |
+| **AI Commentary Latency** | Immediate deterministic line + async `ctx.waitUntil` LLM upgrade | Blocking ball emit on LLM response | Guarantees `< 500ms` ball delivery even if an external LLM takes 2–3 seconds |
+| **Ask the Match Grounding** | `VerifiedMatchFactSheet` + numeric token auditor + deterministic fallback | Raw RAG / unconstrained LLM prompt | Eliminates hallucinated runs/wickets/speeds at the cost of strictly refusing untracked telemetry |
+| **Mobile Navigation** | F3 4-pane horizontal swipe deck + LinkedIn Lounge + Ask AI FAB/drawer | 5-tab bottom nav + stacked cards | Eliminates outer page scroll and floating-button overlap on 390px screens while keeping live score pinned |
+
+---
+
+## 13. Project Identification & Glossary
 
 - **Project Name**: Krikbuzz Live
 - **Repository URL**: https://github.com/Prasunnandi/krikbuzz-live
