@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SHARE_CARD_TEMPLATES } from "../src/react-app/lib/shareCard.ts";
 import {
   answerMatchQuestionDeterministic,
   auditAnswerClaims,
@@ -510,5 +511,10 @@ describe("Ask AI Specific Queries (Last Wicket, Current Match) & Hinglish Chat",
     expect(summary.p95Ms).toBeGreaterThanOrEqual(120);
     expect(summary.maxMs).toBe(210);
     expect(summary.lastMs).toBe(40);
+  });
+
+  it("exposes all 6 share card templates with Stadium Pass (08) default", () => {
+    expect(SHARE_CARD_TEMPLATES.map((t) => t.code)).toEqual(["08", "01", "03", "05", "07", "11"]);
+    expect(SHARE_CARD_TEMPLATES[0].id).toBe("stadium-pass");
   });
 });

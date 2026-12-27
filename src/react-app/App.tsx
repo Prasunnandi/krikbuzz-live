@@ -834,6 +834,9 @@ export function App() {
           scorecard={scorecard}
           match={match}
           userRank={user ? leaderboard.find((e) => e.userId === user.id) ?? null : null}
+          latestChat={chat.length > 0 ? chat[chat.length - 1] : null}
+          chatCount={chat.length}
+          latestBall={balls.length > 0 ? balls[balls.length - 1] : null}
           defaultVariant={getThemeOption(theme).mode}
           onSharedToast={(msg) => showWicketToast(msg, 3000)}
         />

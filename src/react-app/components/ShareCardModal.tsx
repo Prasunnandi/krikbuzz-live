@@ -1,11 +1,19 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Download, MessageCircle, Moon, Share2, Sparkles, Sun, X } from "lucide-react";
-import type { LeaderboardEntry, MatchInfo, MatchScorecard } from "../../shared/types.ts";
+import type {
+  BallEvent,
+  ChatMessage,
+  LeaderboardEntry,
+  MatchInfo,
+  MatchScorecard,
+} from "../../shared/types.ts";
 import {
   buildMatchShareText,
   copyTextWithFallback,
   renderMatchShareImageBlob,
+  SHARE_CARD_TEMPLATES,
   shareMatchCard,
+  type ShareCardTemplate,
   type ShareCardVariant,
 } from "../lib/shareCard.ts";
 
@@ -15,6 +23,9 @@ interface ShareCardModalProps {
   scorecard: MatchScorecard;
   match: MatchInfo | null;
   userRank?: LeaderboardEntry | null;
+  latestChat?: ChatMessage | null;
+  chatCount?: number;
+  latestBall?: BallEvent | null;
   defaultVariant?: ShareCardVariant;
   onSharedToast?: (msg: string) => void;
 }
@@ -25,10 +36,14 @@ export function ShareCardModal({
   scorecard,
   match,
   userRank,
+  latestChat,
+  chatCount,
+  latestBall,
   defaultVariant = "dark",
   onSharedToast,
 }: ShareCardModalProps) {
   const [variant, setVariant] = useState<ShareCardVariant>(defaultVariant);
+  const [template, setTemplate] = useState<ShareCardTemplate>("stadium-pass");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [copiedText, setCopiedText] = useState(false);
 
@@ -50,7 +65,11 @@ export function ShareCardModal({
     let revoked = false;
     let objectUrl: string | null = null;
 
-    void renderMatchShareImageBlob(scorecard, match, userRank, variant).then((blob) => {
+    void renderMatchShareImageBlob(scorecard, match, userRank, variant, template, {
+      latestChat,
+      chatCount,
+      latestBall,
+    }).then((blob) => {
       if (!blob || revoked) return;
       objectUrl = URL.createObjectURL(blob);
       setPreviewUrl(objectUrl);
@@ -60,7 +79,7 @@ export function ShareCardModal({
       revoked = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [open, scorecard, match, userRank, variant]);
+  }, [open, scorecard, match, userRank, variant, template, latestChat, chatCount, latestBall]);
 
   if (!open) return null;
 
@@ -69,7 +88,11 @@ export function ShareCardModal({
 
   const handleNativeShare = async () => {
     try {
-      const res = await shareMatchCard(scorecard, match, shareUrl, userRank, variant);
+      const res = await shareMatchCard(scorecard, match, shareUrl, userRank, variant, template, {
+        latestChat,
+        chatCount,
+        latestBall,
+      });
       onSharedToast?.(
         res.method === "clipboard"
           ? "Match summary card copied to clipboard!"
@@ -85,12 +108,16 @@ export function ShareCardModal({
   };
 
   const handleDownloadPng = async () => {
-    const blob = await renderMatchShareImageBlob(scorecard, match, userRank, variant);
+    const blob = await renderMatchShareImageBlob(scorecard, match, userRank, variant, template, {
+      latestChat,
+      chatCount,
+      latestBall,
+    });
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `krikbuzz-${scorecard.matchId}-seq${scorecard.latestSeq}.png`;
+    a.download = `krikbuzz-${scorecard.matchId}-${template}-seq${scorecard.latestSeq}.png`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -167,8 +194,36 @@ export function ShareCardModal({
           </div>
         </div>
 
+        {/* Curated 6-Template Selector (08 Stadium Pass Default) */}
+        <div
+          className="mt-3 flex flex-wrap gap-1.5"
+          role="tablist"
+          aria-label="Share card design templates"
+        >
+          {SHARE_CARD_TEMPLATES.map((item) => {
+            const active = template === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTemplate(item.id)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                  active
+                    ? "border-emerald-500 bg-emerald-500 text-slate-950 shadow-sm"
+                    : "surface-elevated border-slate-700/30 text-muted-token hover:border-emerald-500/40"
+                }`}
+              >
+                <span className="font-mono text-[10px] opacity-80">{item.code}</span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Live HD PNG Card Preview */}
-        <div className="mt-3.5 overflow-hidden rounded-2xl border border-slate-700/35 bg-slate-950/30 shadow-lg">
+        <div className="mt-3 overflow-hidden rounded-2xl border border-slate-700/35 bg-slate-950/30 shadow-lg">
           {previewUrl ? (
             <img
               src={previewUrl}
